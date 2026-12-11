@@ -1,0 +1,145 @@
+package com.vessam.music
+
+import android.app.Application
+import android.content.ComponentName
+import android.net.Uri
+import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.room.Room
+import com.google.common.util.concurrent.ListenableFuture
+import com.vessam.music.library.*
+import com.vessam.music.playback.PlaybackService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class Catalog(val tracks: List<Track> = emptyList(), val loading: Boolean = true, val failed: Boolean = false)
+data class Transport(
+    val connected: Boolean = false, val failed: Boolean = false, val trackFailed: Boolean = false,
+    val id: String? = null, val title: String = "", val artist: String = "",
+    val playing: Boolean = false, val previous: Boolean = false, val next: Boolean = false,
+    val duration: Long = 0
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MusicViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = LocalLibrary(application)
+    private val database = Room.databaseBuilder(application, LibraryDatabase::class.java, "library.db").build()
+    private val preferences = application.libraryPreferences
+    private val sortKey = stringPreferencesKey("sort")
+    private val access = MutableStateFlow(false)
+    private val reload = MutableStateFlow(0)
+    val query = MutableStateFlow("")
+    val favoritesOnly = MutableStateFlow(false)
+    val favorites = database.favorites().observe().map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val order = preferences.data.map { values ->
+        LibraryOrder.entries.find { it.name == values[sortKey] } ?: LibraryOrder.TITLE
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryOrder.TITLE)
+
+    private val catalog = combine(access, reload) { granted, _ -> granted }.flatMapLatest { granted ->
+        if (!granted) flowOf(Catalog(loading = false))
+        else repository.changes().mapLatest { Catalog(repository.read(), loading = false) }
+            .onStart { emit(Catalog()) }.catch { emit(Catalog(loading = false, failed = true)) }
+    }.flowOn(Dispatchers.IO)
+
+    val library = combine(catalog, query, order, favorites, favoritesOnly) { state, text, sort, liked, only ->
+        withContext(Dispatchers.Default) { state.copy(tracks = visibleTracks(state.tracks, text, sort, liked, only)) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Catalog())
+
+    fun permission(granted: Boolean) { access.value = granted }
+    fun refresh() { reload.update { it + 1 } }
+    fun sort(value: LibraryOrder) { viewModelScope.launch { preferences.edit { it[sortKey] = value.name } } }
+    fun favorite(uri: String) { viewModelScope.launch { database.favorites().toggle(uri) } }
+
+    private var connection: ListenableFuture<MediaController>? = null
+    private var controller: MediaController? = null
+    private val playbackState = MutableStateFlow(Transport())
+    val playback = playbackState.asStateFlow()
+    private val events = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) { synchronize(player) }
+    }
+
+    fun connect() {
+        if (connection != null) return
+        val app = getApplication<Application>()
+        val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        val future = MediaController.Builder(app, token).setListener(object : MediaController.Listener {
+            override fun onDisconnected(controller: MediaController) {
+                if (this@MusicViewModel.controller === controller) {
+                    this@MusicViewModel.controller = null
+                    connection = null
+                    playbackState.value = Transport(failed = true)
+                }
+            }
+        }).buildAsync()
+        connection = future
+        future.addListener({
+            if (connection === future) {
+                try {
+                    val remote = future.get()
+                    controller = remote
+                    remote.addListener(events)
+                    synchronize(remote)
+                } catch (_: java.util.concurrent.ExecutionException) {
+                    connection = null
+                    playbackState.value = Transport(failed = true)
+                }
+            }
+        }, ContextCompat.getMainExecutor(app))
+    }
+
+    private fun synchronize(player: Player) {
+        playbackState.value = Transport(
+            connected = true, trackFailed = player.playerError != null, id = player.currentMediaItem?.mediaId,
+            title = player.mediaMetadata.title?.toString().orEmpty(),
+            artist = player.mediaMetadata.artist?.toString().orEmpty(), playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
+            previous = player.hasPreviousMediaItem(), next = player.hasNextMediaItem(),
+            duration = player.duration.coerceAtLeast(0)
+        )
+    }
+
+    fun play(track: Track, queue: List<Track>) {
+        val index = queue.indexOfFirst { it.uri == track.uri }
+        val player = controller ?: return
+        if (index < 0) return
+        player.setMediaItems(queue.map { item ->
+            val metadata = MediaMetadata.Builder().setTitle(item.title).setArtist(item.artist)
+                .setAlbumTitle(item.album).setArtworkUri(item.artwork?.let(Uri::parse)).build()
+            MediaItem.Builder().setMediaId(item.uri).setUri(item.uri).setMediaMetadata(metadata).build()
+        }, index, 0)
+        player.prepare()
+        player.play()
+    }
+
+    fun toggle() {
+        val player = controller ?: return
+        if (player.playerError != null) { player.prepare(); player.play(); return }
+        if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play(); return }
+        if (player.playWhenReady) player.pause() else player.play()
+    }
+
+    fun previous() { controller?.seekToPreviousMediaItem() }
+    fun next() { controller?.seekToNextMediaItem() }
+    fun position() = controller?.currentPosition?.coerceAtLeast(0) ?: 0
+    fun seek(ms: Long) { controller?.seekTo(ms) }
+
+    override fun onCleared() {
+        controller?.removeListener(events)
+        val pending = connection
+        connection = null
+        if (pending != null) MediaController.releaseFuture(pending)
+        database.close()
+        super.onCleared()
+    }
+}

@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">VESSAM</string>
+    <string name="library">Медиатека</string>
+    <string name="favorites">Избранное</string>
+    <string name="search">Поиск музыки</string>
+    <string name="all">Все треки</string>
+    <string name="title">Название</string>
+    <string name="artist">Исполнитель</string>
+    <string name="album">Альбом</string>
+    <string name="folder">Папка</string>
+    <string name="sort">Сортировка · %1$s</string>
+    <string name="permission">Разрешите доступ к аудио, чтобы найти музыку на устройстве.</string>
+    <string name="grant">Разрешить доступ</string>
+    <string name="settings">Открыть настройки</string>
+    <string name="empty">Треков пока нет. Добавьте аудиофайлы на устройство.</string>
+    <string name="empty_favorites">Нажмите на сердце рядом с треком, чтобы добавить его сюда.</string>
+    <string name="no_results">Совпадений нет</string>
+    <string name="unknown_artist">Неизвестный исполнитель</string>
+    <string name="load_error">Не удалось прочитать медиатеку.</string>
+    <string name="player_error">Сервис воспроизведения недоступен.</string>
+    <string name="file_error">Не удалось воспроизвести файл.</string>
+    <string name="retry">Повторить</string>
+    <string name="play">Воспроизвести</string>
+    <string name="pause">Приостановить</string>
+    <string name="previous">Предыдущий трек</string>
+    <string name="next">Следующий трек</string>
+    <string name="add_favorite">Добавить в избранное</string>
+    <string name="remove_favorite">Удалить из избранного</string>
+    <string name="position">Позиция воспроизведения</string>
+</resources>

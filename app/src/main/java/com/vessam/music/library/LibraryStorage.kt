@@ -1,0 +1,41 @@
+package com.vessam.music.library
+
+import android.content.Context
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+val Context.libraryPreferences by preferencesDataStore("library")
+
+@Entity(tableName = "favorites")
+data class Favorite(@PrimaryKey val uri: String)
+
+@Dao
+abstract class Favorites {
+    @Query("SELECT uri FROM favorites")
+    abstract fun observe(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insert(value: Favorite): Long
+
+    @Query("DELETE FROM favorites WHERE uri = :uri")
+    abstract suspend fun remove(uri: String)
+
+    @Transaction
+    open suspend fun toggle(uri: String) {
+        if (insert(Favorite(uri)) == -1L) remove(uri)
+    }
+}
+
+@Database(entities = [Favorite::class], version = 1)
+abstract class LibraryDatabase : RoomDatabase() {
+    abstract fun favorites(): Favorites
+}

@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">VESSAM</string>
+    <string name="library">Library</string>
+    <string name="favorites">Favorites</string>
+    <string name="search">Search music</string>
+    <string name="all">All tracks</string>
+    <string name="title">Title</string>
+    <string name="artist">Artist</string>
+    <string name="album">Album</string>
+    <string name="folder">Folder</string>
+    <string name="sort">Sort by %1$s</string>
+    <string name="permission">Allow access to audio to find music on this device.</string>
+    <string name="grant">Allow access</string>
+    <string name="settings">Open settings</string>
+    <string name="empty">No tracks found. Add audio files to this device.</string>
+    <string name="empty_favorites">Tap the heart beside a track to save it here.</string>
+    <string name="no_results">No matching tracks</string>
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="load_error">Could not read the music library.</string>
+    <string name="player_error">Playback service unavailable.</string>
+    <string name="file_error">Could not play this file.</string>
+    <string name="retry">Retry</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="previous">Previous track</string>
+    <string name="next">Next track</string>
+    <string name="add_favorite">Add to favorites</string>
+    <string name="remove_favorite">Remove from favorites</string>
+    <string name="position">Playback position</string>
+</resources>
