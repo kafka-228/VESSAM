@@ -123,7 +123,11 @@ class BackgroundPlaybackTest {
             awaitController(remote, "Playback must advance while the Activity is stopped") {
                 it.isPlaying && it.currentPosition > before + 500
             }
+            var originalCount = 0
+            var originalIndex = 0
             instrumentation.runOnMainSync {
+                originalCount = remote.mediaItemCount
+                originalIndex = remote.currentMediaItemIndex
                 remote.pause()
                 remote.seekTo(4000)
             }
@@ -131,13 +135,13 @@ class BackgroundPlaybackTest {
                 val model = ViewModelProvider(activity)[MusicViewModel::class.java]
                 val id = tag.removePrefix("track:")
                 model.enqueue(Track(id, "Second entry", "", "", "", null, WAV_DURATION_MS))
-                model.move(1, id, 0)
-                model.remove(1, id)
+                model.move(originalCount, id, 0)
+                model.remove(originalIndex + 1, id)
                 model.shuffle()
                 model.repeatMode()
             }
             awaitController(remote, "Queue edits and mode changes must reach the service") {
-                it.mediaItemCount == 1 && it.getMediaItemAt(0).mediaMetadata.title == "Second entry" &&
+                it.mediaItemCount == originalCount && it.getMediaItemAt(0).mediaMetadata.title == "Second entry" &&
                     it.shuffleModeEnabled && it.repeatMode == Player.REPEAT_MODE_ALL
             }
         } finally {
