@@ -57,38 +57,32 @@ class BackgroundPlaybackTest {
             ui.onNodeWithTag(tag).performClick()
             ui.waitUntil(15000) {
                 var started = false
-                instrumentation.runOnMainSync { started = remote.isPlaying && remote.duration >= 19000 }
+                instrumentation.runOnMainSync { started = remote.isPlaying && remote.duration == WAV_DURATION_MS }
                 started
             }
             ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             var before = 0L
             instrumentation.runOnMainSync { before = remote.currentPosition }
-            SystemClock.sleep(1200)
+            awaitController(remote, "Playback must advance while the Activity is stopped") {
+                it.isPlaying && it.currentPosition > before + 500
+            }
             instrumentation.runOnMainSync {
-                assertTrue(remote.isPlaying && remote.currentPosition > before + 500)
                 remote.pause()
                 remote.seekTo(4000)
             }
             ui.activityRule.scenario.onActivity { activity ->
                 val model = ViewModelProvider(activity)[MusicViewModel::class.java]
                 val id = tag.removePrefix("track:")
-                model.enqueue(Track(id, "Second entry", "", "", "", null, 20000))
+                model.enqueue(Track(id, "Second entry", "", "", "", null, WAV_DURATION_MS))
                 model.move(1, id, 0)
                 model.remove(1, id)
                 model.shuffle()
                 model.repeatMode()
             }
-            val deadline = SystemClock.elapsedRealtime() + 10000
-            var updated = false
-            while (!updated && SystemClock.elapsedRealtime() < deadline) {
-                instrumentation.runOnMainSync {
-                    updated = remote.mediaItemCount == 1 &&
-                        remote.getMediaItemAt(0).mediaMetadata.title == "Second entry" &&
-                        remote.shuffleModeEnabled && remote.repeatMode == Player.REPEAT_MODE_ALL
-                }
-                if (!updated) SystemClock.sleep(50)
+            awaitController(remote, "Queue edits and mode changes must reach the service") {
+                it.mediaItemCount == 1 && it.getMediaItemAt(0).mediaMetadata.title == "Second entry" &&
+                    it.shuffleModeEnabled && it.repeatMode == Player.REPEAT_MODE_ALL
             }
-            assertTrue("Queue edits and mode changes must reach the service", updated)
         } finally {
             instrumentation.runOnMainSync {
                 if (future.isDone && !future.isCancelled) runCatching { future.get().stop() }
@@ -98,11 +92,28 @@ class BackgroundPlaybackTest {
         }
     }
 
+    private fun awaitController(remote: MediaController, description: String, condition: (MediaController) -> Boolean) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val deadline = SystemClock.elapsedRealtime() + 15000
+        var met = false
+        do {
+            instrumentation.runOnMainSync { met = condition(remote) }
+            if (met) return
+            SystemClock.sleep(100)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        instrumentation.runOnMainSync {
+            throw AssertionError("$description: state=${remote.playbackState}, position=${remote.currentPosition}, " +
+                "duration=${remote.duration}, playing=${remote.isPlaying}, items=${remote.mediaItemCount}")
+        }
+    }
+
 }
+
+private const val WAV_DURATION_MS = 120000L
 
 internal fun testWav(): ByteArray {
     val rate = 8000
-    val bytes = 20 * rate * 2
+    val bytes = (WAV_DURATION_MS * rate * 2 / 1000).toInt()
     return ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN).apply {
         put("RIFF".toByteArray()); putInt(bytes + 36); put("WAVEfmt ".toByteArray())
         putInt(16); putShort(1); putShort(1); putInt(rate); putInt(rate * 2)
