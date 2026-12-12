@@ -15,6 +15,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import com.vessam.music.visualizer.playbackCapture
+import kotlin.math.PI
+import kotlin.math.sin
 import com.vessam.music.equalizer.EqualizerState
 import com.vessam.music.equalizer.EqualizerStatus
 import androidx.compose.ui.semantics.SemanticsActions
@@ -94,6 +97,16 @@ class BackgroundPlaybackTest {
                 ui.onNodeWithTag("eq-status").assertExists()
             }
             ui.onNodeWithTag("close-equalizer").performClick()
+            ui.onNodeWithTag("open-visualizer").performScrollTo().performClick()
+            ui.onNodeWithTag("visualizer-page").assertExists()
+            ui.waitUntil(15000) {
+                playbackCapture.isActive && ui.onAllNodesWithTag("visualizer-status").fetchSemanticsNodes().isEmpty()
+            }
+            val waveform = ui.onNodeWithTag("visualizer-mode-WAVE")
+            waveform.performScrollTo().performClick()
+            ui.waitUntil(15000) { runCatching { waveform.assertIsSelected() }.isSuccess }
+            ui.onNodeWithTag("close-visualizer").performClick()
+            ui.waitUntil(15000) { !playbackCapture.isActive }
             ui.onNodeWithTag("full-player").assertExists()
             val like = ui.onNodeWithTag("player-favorite")
             like.performScrollTo().performClick()
@@ -116,8 +129,11 @@ class BackgroundPlaybackTest {
             awaitController(remote, "Seeking from the full player must advance the track") { it.currentPosition in 29_000..45_000 }
             ui.onNodeWithTag("player-queue").performClick()
             ui.onNodeWithTag("queue-page").assertExists()
-            ui.onNodeWithTag("close-player").performClick()
+            ui.onNodeWithTag("player-queue").performScrollTo().performClick()
+            ui.onNodeWithTag("open-visualizer").performScrollTo().performClick()
+            ui.waitUntil(15000) { playbackCapture.isActive }
             ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            assertTrue("Backgrounding must stop PCM capture", !playbackCapture.isActive)
             var before = 0L
             instrumentation.runOnMainSync { before = remote.currentPosition }
             awaitController(remote, "Playback must advance while the Activity is stopped") {
@@ -175,9 +191,13 @@ private const val WAV_DURATION_MS = 120000L
 internal fun testWav(): ByteArray {
     val rate = 8000
     val bytes = (WAV_DURATION_MS * rate * 2 / 1000).toInt()
+    val tone = ShortArray(200) { sample ->
+        (8000 * sin(2 * PI * 440 * sample / rate)).toInt().toShort()
+    }
     return ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN).apply {
         put("RIFF".toByteArray()); putInt(bytes + 36); put("WAVEfmt ".toByteArray())
         putInt(16); putShort(1); putShort(1); putInt(rate); putInt(rate * 2)
         putShort(2); putShort(16); put("data".toByteArray()); putInt(bytes)
+        repeat(bytes / 2) { putShort(tone[it % tone.size]) }
     }.array()
 }

@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,6 +24,9 @@ import com.vessam.music.equalizer.EqualizerSettings
 import com.vessam.music.equalizer.EqualizerStatus
 import com.vessam.music.equalizer.bandLevels
 import com.vessam.music.playback.PlaybackService
+import com.vessam.music.visualizer.VisualizerColor
+import com.vessam.music.visualizer.VisualizerMode
+import com.vessam.music.visualizer.VisualizerSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -43,6 +48,32 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = LocalLibrary(application)
     private val database = LibraryDatabase.get(application)
     private val preferences = application.libraryPreferences
+    private val visualMode = stringPreferencesKey("visualizer_mode")
+    private val visualColor = stringPreferencesKey("visualizer_color")
+    private val sensitivity = floatPreferencesKey("visualizer_sensitivity")
+    private val intensity = floatPreferencesKey("visualizer_intensity")
+    private fun readVisualizer(values: Preferences) = VisualizerSettings(
+            mode = VisualizerMode.entries.find { it.name == values[visualMode] } ?: VisualizerMode.SPECTRUM,
+            color = VisualizerColor.entries.find { it.name == values[visualColor] } ?: VisualizerColor.MINT,
+            sensitivity = values[sensitivity] ?: 1f,
+            intensity = values[intensity] ?: .75f
+        )
+
+    val visualizer = preferences.data.map(::readVisualizer)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VisualizerSettings())
+
+    fun setVisualizer(change: (VisualizerSettings) -> VisualizerSettings) {
+        viewModelScope.launch {
+            preferences.edit {
+                val settings = change(readVisualizer(it))
+                it[visualMode] = settings.mode.name
+                it[visualColor] = settings.color.name
+                it[sensitivity] = settings.sensitivity
+                it[intensity] = settings.intensity
+            }
+        }
+    }
+
     private val equalizerPreferences = EqualizerPreferences(preferences)
     val equalizer = equalizerPreferences.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EqualizerSettings())

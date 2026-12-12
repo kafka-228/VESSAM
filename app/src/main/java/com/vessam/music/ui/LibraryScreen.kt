@@ -97,9 +97,11 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
     var equalizerOpen by rememberSaveable { mutableStateOf(false) }
+    var visualizerOpen by rememberSaveable { mutableStateOf(false) }
     var add by remember { mutableStateOf<Track?>(null) }
     BackHandler(enabled = playerOpen || page != R.string.home) {
         when {
+            playerOpen && visualizerOpen -> visualizerOpen = false
             playerOpen && equalizerOpen -> equalizerOpen = false
             playerOpen && queueOpen -> queueOpen = false
             playerOpen -> playerOpen = false
@@ -111,6 +113,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
             playerOpen = false
             queueOpen = false
             equalizerOpen = false
+            visualizerOpen = false
         }
     }
     MaterialTheme(colorScheme = scheme) {
@@ -129,7 +132,9 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                     ) { expanded ->
                         val art = Modifier.sharedBounds(rememberSharedContentState("player-artwork"), this)
                         Column(Modifier.fillMaxSize()) {
-                            if (expanded) {
+                            if (expanded && visualizerOpen) {
+                                VisualizerPage(model, playback.playing) { feedback(); visualizerOpen = false }
+                            } else if (expanded) {
                                 Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
                                     PageTitle(if (equalizerOpen) R.string.equalizer else R.string.now_playing)
                                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,6 +151,9 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                             }
                                             TextButton({ feedback(); equalizerOpen = true }, Modifier.testTag("open-equalizer")) {
                                                 Text(stringResource(R.string.equalizer))
+                                            }
+                                            TextButton({ feedback(); visualizerOpen = true }, Modifier.testTag("open-visualizer")) {
+                                                Text(stringResource(R.string.visualizer))
                                             }
                                         }
                                     }

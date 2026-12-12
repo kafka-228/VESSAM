@@ -75,4 +75,21 @@
     <string name="eq_hz">%1$d Гц</string>
     <string name="eq_khz">%1$s кГц</string>
     <string name="eq_db">%1$s дБ</string>
+    <string name="visualizer">Визуализатор</string>
+    <string name="visualizer_spectrum">Спектр</string>
+    <string name="visualizer_wave">Волна</string>
+    <string name="visualizer_circle">Круг</string>
+    <string name="visualizer_particles">Частицы</string>
+    <string name="visualizer_pulse">Импульсы</string>
+    <string name="visualizer_sensitivity">Чувствительность</string>
+    <string name="visualizer_intensity">Интенсивность</string>
+    <string name="visualizer_mint">Мятный</string>
+    <string name="visualizer_magenta">Пурпурный</string>
+    <string name="visualizer_blue">Синий</string>
+    <string name="visualizer_gold">Золотой</string>
+    <string name="visualizer_no_pcm">Этот аудиовыход не передаёт PCM-сигнал.</string>
+    <string name="visualizer_waiting">Ожидание аудиосигнала…</string>
+    <string name="visualizer_paused">Возобновите воспроизведение, чтобы увидеть сигнал.</string>
+    <string name="visualizer_done">Готово</string>
+    <string name="visualizer_percentage">%1$s · %2$d%%</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import com.vessam.music.visualizer.PcmCapture
 import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +27,7 @@ internal object EqualizerStatus {
 }
 
 @OptIn(UnstableApi::class)
-internal class PcmHeadroom : BaseAudioProcessor() {
+internal class PcmHeadroom(private val capture: PcmCapture? = null) : BaseAudioProcessor() {
     @Volatile var gain = 1f
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
@@ -35,6 +36,9 @@ internal class PcmHeadroom : BaseAudioProcessor() {
     override fun queueInput(inputBuffer: ByteBuffer) {
         // Media3 can pass its shared empty buffer while draining the processing pipeline.
         if (!inputBuffer.hasRemaining()) return
+        capture?.let { tap ->
+            if (tap.isActive) tap.accept(inputBuffer, inputAudioFormat.channelCount, inputAudioFormat.sampleRate)
+        }
         val scale = gain
         val output = replaceOutputBuffer(inputBuffer.remaining())
         if (scale == 1f) output.put(inputBuffer)
@@ -43,6 +47,8 @@ internal class PcmHeadroom : BaseAudioProcessor() {
         }
         output.flip()
     }
+
+    override fun onFlush() { capture?.reset() }
 }
 
 /** Owned by the playback service and called on its player thread. */

@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import com.vessam.music.equalizer.EqualizerPreferences
 import com.vessam.music.equalizer.PcmHeadroom
 import com.vessam.music.equalizer.SessionEqualizer
+import com.vessam.music.visualizer.playbackCapture
 import com.vessam.music.library.libraryPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +37,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var bookmark: PlaybackBookmark
     private var periodicSave: Job? = null
     private val starts = PlaybackStarts()
-    private val headroom = PcmHeadroom()
+    private val headroom = PcmHeadroom(playbackCapture)
     private val equalizer = SessionEqualizer(headroom)
     private val listener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {

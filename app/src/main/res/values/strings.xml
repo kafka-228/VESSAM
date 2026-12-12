@@ -75,4 +75,21 @@
     <string name="eq_hz">%1$d Hz</string>
     <string name="eq_khz">%1$s kHz</string>
     <string name="eq_db">%1$s dB</string>
+    <string name="visualizer">Visualizer</string>
+    <string name="visualizer_spectrum">Spectrum</string>
+    <string name="visualizer_wave">Waveform</string>
+    <string name="visualizer_circle">Circle</string>
+    <string name="visualizer_particles">Particles</string>
+    <string name="visualizer_pulse">Pulse</string>
+    <string name="visualizer_sensitivity">Sensitivity</string>
+    <string name="visualizer_intensity">Intensity</string>
+    <string name="visualizer_mint">Mint</string>
+    <string name="visualizer_magenta">Magenta</string>
+    <string name="visualizer_blue">Blue</string>
+    <string name="visualizer_gold">Gold</string>
+    <string name="visualizer_no_pcm">No PCM signal for this audio output.</string>
+    <string name="visualizer_waiting">Waiting for audio signal…</string>
+    <string name="visualizer_paused">Resume playback to see the signal.</string>
+    <string name="visualizer_done">Done</string>
+    <string name="visualizer_percentage">%1$s · %2$d%%</string>
 </resources>
