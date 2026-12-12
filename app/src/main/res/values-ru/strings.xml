@@ -65,4 +65,14 @@
     <string name="time_elapsed_description">Прошло %1$s</string>
     <string name="time_remaining_description">Осталось %1$s</string>
     <string name="player_haptics">Тактильный отклик плеера</string>
+    <string name="equalizer">Эквалайзер</string>
+    <string name="eq_enabled">Включить эквалайзер</string>
+    <string name="eq_waiting">Ожидание аудиосеанса.</string>
+    <string name="eq_unavailable">Эквалайзер недоступен для этого аудиосеанса. Воспроизведение продолжается.</string>
+    <string name="eq_presets">Пресеты</string>
+    <string name="eq_save_preset">Сохранить пресет</string>
+    <string name="eq_preset_name">Название пресета</string>
+    <string name="eq_hz">%1$d Гц</string>
+    <string name="eq_khz">%1$s кГц</string>
+    <string name="eq_db">%1$s дБ</string>
 </resources>

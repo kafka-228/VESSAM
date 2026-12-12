@@ -2,6 +2,14 @@ package com.vessam.music
 
 import android.content.Context
 import androidx.core.net.toUri
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.vessam.music.equalizer.EqualizerPreferences
+import com.vessam.music.equalizer.EqualizerPreset
+import com.vessam.music.equalizer.EqualizerSettings
+import com.vessam.music.equalizer.FactoryPreset
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -59,6 +67,26 @@ class CollectionsTest {
                 assertEquals(listOf(track.uri), reopened.favorites().observe().first())
             } finally { reopened.close() }
         } finally { context.deleteDatabase(name) }
+        Unit
+    }
+
+    @Test fun equalizerPresetAndEnabledStateSurviveReopen() = runBlocking {
+        val file = File(context.cacheDir, "eq-${System.nanoTime()}.preferences_pb")
+        val curve = FactoryPreset.JAZZ.curve
+        val expected = EqualizerSettings(true, curve, listOf(EqualizerPreset("Late night", curve)))
+        val writeJob = Job()
+        val readJob = Job()
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + writeJob)) { file }
+            EqualizerPreferences(store).update { expected }
+            writeJob.cancelAndJoin()
+            val reopened = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + readJob)) { file }
+            assertEquals(expected, EqualizerPreferences(reopened).settings.first())
+        } finally {
+            writeJob.cancelAndJoin()
+            readJob.cancelAndJoin()
+            file.delete()
+        }
         Unit
     }
 

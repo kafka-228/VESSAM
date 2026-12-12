@@ -16,6 +16,11 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.vessam.music.library.*
+import com.vessam.music.equalizer.EqualizerPreferences
+import com.vessam.music.equalizer.EqualizerPreset
+import com.vessam.music.equalizer.EqualizerSettings
+import com.vessam.music.equalizer.EqualizerStatus
+import com.vessam.music.equalizer.bandLevels
 import com.vessam.music.playback.PlaybackService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +43,47 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = LocalLibrary(application)
     private val database = LibraryDatabase.get(application)
     private val preferences = application.libraryPreferences
+    private val equalizerPreferences = EqualizerPreferences(preferences)
+    val equalizer = equalizerPreferences.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EqualizerSettings())
+    val equalizerStatus = EqualizerStatus.state
+
+    fun enableEqualizer(enabled: Boolean) {
+        viewModelScope.launch { equalizerPreferences.update { it.copy(enabled = enabled) } }
+    }
+
+    fun setEqualizerCurve(curve: Map<Int, Int>) {
+        viewModelScope.launch { equalizerPreferences.update { it.copy(curve = curve) } }
+    }
+
+    fun setEqualizerBand(frequencies: List<Int>, range: IntRange, frequency: Int, gain: Int) {
+        viewModelScope.launch {
+            equalizerPreferences.update { settings ->
+                val current = frequencies.zip(bandLevels(settings.curve, frequencies, range)).toMap()
+                settings.copy(curve = current + (frequency to gain.coerceIn(range)))
+            }
+        }
+    }
+
+    fun saveEqualizerPreset(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            equalizerPreferences.update { settings ->
+                val updated = settings.customPresets.filterNot { it.name.equals(trimmed, ignoreCase = true) }
+                settings.copy(customPresets = updated + EqualizerPreset(trimmed, settings.curve))
+            }
+        }
+    }
+
+    fun deleteEqualizerPreset(name: String) {
+        viewModelScope.launch {
+            equalizerPreferences.update { settings ->
+                settings.copy(customPresets = settings.customPresets.filterNot { it.name == name })
+            }
+        }
+    }
+
     private val sortKey = stringPreferencesKey("sort")
     private val hapticsKey = booleanPreferencesKey("player_haptics")
     val haptics = preferences.data.map { it[hapticsKey] ?: true }

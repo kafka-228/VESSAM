@@ -96,9 +96,11 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
     var page by rememberSaveable { mutableIntStateOf(R.string.home) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
+    var equalizerOpen by rememberSaveable { mutableStateOf(false) }
     var add by remember { mutableStateOf<Track?>(null) }
     BackHandler(enabled = playerOpen || page != R.string.home) {
         when {
+            playerOpen && equalizerOpen -> equalizerOpen = false
             playerOpen && queueOpen -> queueOpen = false
             playerOpen -> playerOpen = false
             else -> page = R.string.home
@@ -108,6 +110,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
         if (playback.id == null) {
             playerOpen = false
             queueOpen = false
+            equalizerOpen = false
         }
     }
     MaterialTheme(colorScheme = scheme) {
@@ -128,16 +131,29 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                         Column(Modifier.fillMaxSize()) {
                             if (expanded) {
                                 Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                                    PageTitle(R.string.now_playing)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton({ feedback(); playerOpen = false; queueOpen = false },
-                                            Modifier.testTag("close-player")) { Text(stringResource(R.string.back)) }
-                                        TextButton({ feedback(); queueOpen = !queueOpen }, Modifier.testTag("player-queue")) {
-                                            Text(stringResource(if (queueOpen) R.string.now_playing else R.string.queue))
+                                    PageTitle(if (equalizerOpen) R.string.equalizer else R.string.now_playing)
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton({
+                                            feedback()
+                                            if (equalizerOpen) equalizerOpen = false
+                                            else { playerOpen = false; queueOpen = false }
+                                        }, Modifier.testTag(if (equalizerOpen) "close-equalizer" else "close-player")) {
+                                            Text(stringResource(R.string.back))
+                                        }
+                                        if (!equalizerOpen) {
+                                            TextButton({ feedback(); queueOpen = !queueOpen }, Modifier.testTag("player-queue")) {
+                                                Text(stringResource(if (queueOpen) R.string.now_playing else R.string.queue))
+                                            }
+                                            TextButton({ feedback(); equalizerOpen = true }, Modifier.testTag("open-equalizer")) {
+                                                Text(stringResource(R.string.equalizer))
+                                            }
                                         }
                                     }
-                                    if (queueOpen) Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
-                                    else FullPlayer(playback, playback.id in liked, model, art)
+                                    when {
+                                        equalizerOpen -> EqualizerPage(model)
+                                        queueOpen -> Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
+                                        else -> FullPlayer(playback, playback.id in liked, model, art)
+                                    }
                                 }
                             } else {
                                 AnimatedContent(page, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),

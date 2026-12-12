@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import com.vessam.music.equalizer.EqualizerState
+import com.vessam.music.equalizer.EqualizerStatus
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.Lifecycle
@@ -78,6 +80,20 @@ class BackgroundPlaybackTest {
             ui.onNodeWithTag("nav-${R.string.home}").performClick()
             ui.waitUntil(15000) { ui.onAllNodesWithTag("home-recent").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("open-player").performClick()
+            ui.onNodeWithTag("open-equalizer").performScrollTo().performClick()
+            ui.onNodeWithTag("equalizer-page").assertExists()
+            ui.waitUntil(15000) { EqualizerStatus.state.value != EqualizerState.Waiting }
+            if (EqualizerStatus.state.value is EqualizerState.Ready) {
+                val eq = ui.onNodeWithTag("eq-toggle")
+                ui.onNodeWithTag("eq-preset-ROCK").performClick()
+                eq.performClick()
+                ui.waitUntil(15000) { (EqualizerStatus.state.value as? EqualizerState.Ready)?.active == true }
+                eq.performClick()
+                ui.waitUntil(15000) { (EqualizerStatus.state.value as? EqualizerState.Ready)?.active == false }
+            } else {
+                ui.onNodeWithTag("eq-status").assertExists()
+            }
+            ui.onNodeWithTag("close-equalizer").performClick()
             ui.onNodeWithTag("full-player").assertExists()
             val like = ui.onNodeWithTag("player-favorite")
             like.performScrollTo().performClick()

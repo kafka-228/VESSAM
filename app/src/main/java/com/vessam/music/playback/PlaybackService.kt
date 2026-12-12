@@ -2,6 +2,7 @@ package com.vessam.music.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.Context
 import android.database.sqlite.SQLiteException
 import android.util.Log
 import com.vessam.music.library.LibraryDatabase
@@ -9,6 +10,13 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import com.vessam.music.equalizer.EqualizerPreferences
+import com.vessam.music.equalizer.PcmHeadroom
+import com.vessam.music.equalizer.SessionEqualizer
+import com.vessam.music.library.libraryPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,7 +36,13 @@ class PlaybackService : MediaSessionService() {
     private lateinit var bookmark: PlaybackBookmark
     private var periodicSave: Job? = null
     private val starts = PlaybackStarts()
+    private val headroom = PcmHeadroom()
+    private val equalizer = SessionEqualizer(headroom)
     private val listener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            equalizer.attach(audioSessionId)
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             val started = starts.update(player.currentMediaItem?.mediaId, player.isPlaying,
                 events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
@@ -60,13 +74,24 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,
+                                        enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(headroom))
+                    .build()
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         bookmark = PlaybackBookmark(this)
         player.addListener(listener)
+        equalizer.attach(player.audioSessionId)
+        scope.launch { EqualizerPreferences(libraryPreferences).settings.collect(equalizer::update) }
         scope.launch { bookmark.restore(player) }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -80,6 +105,7 @@ class PlaybackService : MediaSessionService() {
         scope.cancel()
         bookmark.save(session.player)
         session.player.removeListener(listener)
+        equalizer.close()
         session.player.release()
         session.release()
         super.onDestroy()
