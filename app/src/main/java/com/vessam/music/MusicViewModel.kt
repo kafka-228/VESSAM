@@ -13,7 +13,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import androidx.room.Room
 import com.google.common.util.concurrent.ListenableFuture
 import com.vessam.music.library.*
 import com.vessam.music.playback.PlaybackService
@@ -36,7 +35,7 @@ data class Transport(
 @OptIn(ExperimentalCoroutinesApi::class)
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = LocalLibrary(application)
-    private val database = Room.databaseBuilder(application, LibraryDatabase::class.java, "library.db").build()
+    private val database = LibraryDatabase.get(application)
     private val preferences = application.libraryPreferences
     private val sortKey = stringPreferencesKey("sort")
     private val access = MutableStateFlow(false)
@@ -61,6 +60,17 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             state.copy(tracks = tracks, groups = libraryGroups(tracks, sort))
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Catalog())
+
+    val home = combine(catalog, favorites, database.listeningHistory().observe()) { state, liked, history ->
+        withContext(Dispatchers.Default) { homeLibrary(state.tracks, liked, history) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeLibrary())
+
+    fun playRandom(tracks: List<Track>) {
+        val player = controller ?: return
+        val first = tracks.randomOrNull() ?: return
+        player.shuffleModeEnabled = true
+        play(first, tracks)
+    }
 
     fun permission(granted: Boolean) { access.value = granted }
     fun refresh() { reload.update { it + 1 } }
@@ -207,7 +217,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val pending = connection
         connection = null
         if (pending != null) MediaController.releaseFuture(pending)
-        database.close()
         super.onCleared()
     }
 }

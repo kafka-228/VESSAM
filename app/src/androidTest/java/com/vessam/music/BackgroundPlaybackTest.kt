@@ -61,6 +61,8 @@ class BackgroundPlaybackTest {
                 instrumentation.runOnMainSync { started = remote.isPlaying && remote.duration == WAV_DURATION_MS }
                 started
             }
+            ui.onNodeWithTag("nav-${R.string.home}").performClick()
+            ui.waitUntil(15000) { ui.onAllNodesWithTag("home-recent").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("open-player").performClick()
             ui.onNodeWithTag("player-queue").performClick()
             ui.onNodeWithTag("queue-page").assertExists()

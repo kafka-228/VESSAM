@@ -40,6 +40,8 @@ class CollectionsTest {
                 lists.add(id, track)
                 lists.add(id, other)
                 assertEquals(listOf(track.uri, other.uri), lists.entries(id).first().map { it.uri })
+                db.listeningHistory().record(track.uri, 200)
+                db.listeningHistory().record(track.uri, 150)
                 lists.rename(id, "Live set")
                 lists.remove(lists.entries(id).first().last().id)
                 id
@@ -47,6 +49,9 @@ class CollectionsTest {
             val reopened = Room.databaseBuilder(context, LibraryDatabase::class.java, name).build()
             try {
                 val lists = reopened.playlists()
+                val history = reopened.listeningHistory().observe().first().single()
+                assertEquals(2L, history.plays)
+                assertEquals(200L, history.lastPlayedAt)
                 assertEquals("Live set", lists.observe().first().single().name)
                 assertEquals(track.uri, lists.entries(id).first().single().uri)
                 lists.delete(id)

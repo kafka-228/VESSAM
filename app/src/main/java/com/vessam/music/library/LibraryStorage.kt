@@ -10,6 +10,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
@@ -36,9 +37,20 @@ abstract class Favorites {
     }
 }
 
-@Database(entities = [Favorite::class, Playlist::class, PlaylistEntry::class], version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(entities = [Favorite::class, Playlist::class, PlaylistEntry::class, ListeningHistory::class], version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun favorites(): Favorites
     abstract fun playlists(): Playlists
+
+    abstract fun listeningHistory(): ListeningHistoryDao
+
+    companion object {
+        private var instance: LibraryDatabase? = null
+
+        @Synchronized
+        fun get(context: Context): LibraryDatabase = instance ?: Room.databaseBuilder(
+            context.applicationContext, LibraryDatabase::class.java, "library.db"
+        ).build().also { instance = it }
+    }
 }

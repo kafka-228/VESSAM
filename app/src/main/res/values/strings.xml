@@ -3,12 +3,10 @@
     <string name="library">Library</string>
     <string name="favorites">Favorites</string>
     <string name="search">Search music</string>
-    <string name="all">All tracks</string>
     <string name="title">Title</string>
     <string name="artist">Artist</string>
     <string name="album">Album</string>
     <string name="folder">Folder</string>
-    <string name="sort">Sort by %1$s</string>
     <string name="permission">Allow access to audio to find music on this device.</string>
     <string name="grant">Allow access</string>
     <string name="settings">Open settings</string>
@@ -56,9 +54,12 @@
     <string name="unknown_genre">Untagged</string>
     <string name="home">Home</string>
     <string name="now_playing">Now playing</string>
-    <string name="open_library">Open library</string>
     <string name="library_preferences">Library categories</string>
     <string name="tracks">Tracks</string>
     <string name="unknown_category">Unknown</string>
     <string name="current_track">Current track</string>
+    <string name="home_recent">Recently played</string>
+    <string name="home_popular">Most played</string>
+    <string name="home_albums">Albums</string>
+    <string name="home_no_history">Play a track to start your listening history.</string>
 </resources>

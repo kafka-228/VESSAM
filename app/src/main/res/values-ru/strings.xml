@@ -3,12 +3,10 @@
     <string name="library">Медиатека</string>
     <string name="favorites">Избранное</string>
     <string name="search">Поиск музыки</string>
-    <string name="all">Все треки</string>
     <string name="title">Название</string>
     <string name="artist">Исполнитель</string>
     <string name="album">Альбом</string>
     <string name="folder">Папка</string>
-    <string name="sort">Сортировка · %1$s</string>
     <string name="permission">Разрешите доступ к аудио, чтобы найти музыку на устройстве.</string>
     <string name="grant">Разрешить доступ</string>
     <string name="settings">Открыть настройки</string>
@@ -56,9 +54,12 @@
     <string name="unknown_genre">Без жанра</string>
     <string name="home">Главная</string>
     <string name="now_playing">Сейчас играет</string>
-    <string name="open_library">Открыть медиатеку</string>
     <string name="library_preferences">Категории медиатеки</string>
     <string name="tracks">Треки</string>
     <string name="unknown_category">Не указано</string>
     <string name="current_track">Текущая композиция</string>
+    <string name="home_recent">Недавно прослушанные</string>
+    <string name="home_popular">Самые прослушиваемые</string>
+    <string name="home_albums">Альбомы</string>
+    <string name="home_no_history">Запустите трек, чтобы начать историю прослушиваний.</string>
 </resources>

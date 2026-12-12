@@ -53,11 +53,11 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 private val Mint = Color(0xFF80FFE1)
-private val Panel = Color(0xFF12151B)
-private val Muted = Color(0xFF9299A6)
+internal val Panel = Color(0xFF12151B)
+internal val Muted = Color(0xFF9299A6)
 private val Background = Color(0xFF08090C)
-private val Ink = Color(0xFFF4F6F8)
-private val CardShape = RoundedCornerShape(14.dp)
+internal val Ink = Color(0xFFF4F6F8)
+internal val CardShape = RoundedCornerShape(14.dp)
 private val scheme = darkColorScheme(primary = Mint, onPrimary = Color.Black,
     surface = Panel, background = Background, onBackground = Ink, onSurface = Ink)
 
@@ -112,11 +112,8 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                         if (queueOpen) Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
                         else PlaybackDetails(playback, model)
                     } else if (page == R.string.home) {
-                        Text(stringResource(R.string.app_name), color = Mint, style = MaterialTheme.typography.displaySmall)
-                        TextButton({ page = R.string.library }) { Text(stringResource(R.string.open_library)) }
-                        TextButton({ model.favoritesOnly.value = true; page = R.string.library }) {
-                            Text(stringResource(R.string.favorites))
-                        }
+                        if (granted) HomePage(model, playback.connected) { page = R.string.library }
+                        else Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
                     } else if (page == R.string.settings) {
                         Text(stringResource(R.string.library_preferences), color = Muted)
                         Categories(order, model::sort)
@@ -217,7 +214,7 @@ private fun TrackRow(track: Track, active: Boolean, liked: Boolean, enabled: Boo
 }
 
 @Composable
-private fun Cover(uri: String, artwork: String?, modifier: Modifier) {
+internal fun Cover(uri: String, artwork: String?, modifier: Modifier) {
     val resolver = LocalContext.current.contentResolver
     val image by produceState<Bitmap?>(null, uri, artwork) {
         value = null

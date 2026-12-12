@@ -2,6 +2,9 @@ package com.vessam.music.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.database.sqlite.SQLiteException
+import android.util.Log
+import com.vessam.music.library.LibraryDatabase
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -24,8 +27,21 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var bookmark: PlaybackBookmark
     private var periodicSave: Job? = null
+    private val starts = PlaybackStarts()
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            val started = starts.update(player.currentMediaItem?.mediaId, player.isPlaying,
+                events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
+            if (started != null) {
+                val time = System.currentTimeMillis()
+                scope.launch {
+                    try {
+                        LibraryDatabase.get(this@PlaybackService).listeningHistory().record(started, time)
+                    } catch (error: SQLiteException) {
+                        Log.w("PlaybackService", "Could not record listening history", error)
+                    }
+                }
+            }
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
                 periodicSave?.cancel()
                 if (player.isPlaying) periodicSave = scope.launch {
