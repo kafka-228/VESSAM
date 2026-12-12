@@ -33,6 +33,8 @@ internal class PcmHeadroom : BaseAudioProcessor() {
         if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) inputAudioFormat else AudioFormat.NOT_SET
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        // Media3 can pass its shared empty buffer while draining the processing pipeline.
+        if (!inputBuffer.hasRemaining()) return
         val scale = gain
         val output = replaceOutputBuffer(inputBuffer.remaining())
         if (scale == 1f) output.put(inputBuffer)

@@ -2,6 +2,7 @@ package com.vessam.music.equalizer
 
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
@@ -15,6 +16,14 @@ class EqualizerTest {
         assertEquals(listOf(0, 0, 600, 800, 800),
             bandLevels(mapOf(100 to 0, 400 to 1200), listOf(50, 100, 200, 400, 800), -800..800))
         assertEquals(listOf(0, 0), bandLevels(FactoryPreset.FLAT.curve, listOf(60, 12000), -1500..1500))
+    }
+
+    @Test fun drainingDoesNotCopyTheSharedEmptyBufferOntoItself() {
+        val processor = PcmHeadroom()
+        processor.configure(AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        processor.queueInput(AudioProcessor.EMPTY_BUFFER)
+        assertFalse(processor.output.hasRemaining())
     }
 
     @Test fun headroomAccountsForOverlappingBoostsAndAttenuatesPcmBeforeTheEffect() {
