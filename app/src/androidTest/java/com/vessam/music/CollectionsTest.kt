@@ -1,0 +1,93 @@
+package com.vessam.music
+
+import android.content.Context
+import androidx.core.net.toUri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.room.Room
+import androidx.test.platform.app.InstrumentationRegistry
+import com.vessam.music.library.LibraryDatabase
+import com.vessam.music.library.Track
+import com.vessam.music.playback.PlaybackBookmark
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.junit.Assert.*
+import org.junit.Test
+
+class CollectionsTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun upgradePreservesFavoritesAndPlaylistEditsSurviveReopen() = runBlocking {
+        val name = "migration-${System.nanoTime()}.db"
+        val track = Track("content://media/external_primary/audio/media/18", "A", "", "", "", null, 0)
+        val other = track.copy(uri = track.uri + "5", title = "B")
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use {
+            it.execSQL("CREATE TABLE favorites (uri TEXT NOT NULL PRIMARY KEY)")
+            it.execSQL("INSERT INTO favorites (uri) VALUES (?)", arrayOf(track.uri))
+            it.version = 1
+        }
+        try {
+            val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name).build()
+            val id = try {
+                assertEquals(listOf(track.uri), db.favorites().observe().first())
+                val lists = db.playlists()
+                val id = lists.create(" Live ", track)
+                lists.add(id, track)
+                lists.add(id, other)
+                assertEquals(listOf(track.uri, other.uri), lists.entries(id).first().map { it.uri })
+                lists.rename(id, "Live set")
+                lists.remove(lists.entries(id).first().last().id)
+                id
+            } finally { db.close() }
+            val reopened = Room.databaseBuilder(context, LibraryDatabase::class.java, name).build()
+            try {
+                val lists = reopened.playlists()
+                assertEquals("Live set", lists.observe().first().single().name)
+                assertEquals(track.uri, lists.entries(id).first().single().uri)
+                lists.delete(id)
+                assertTrue(lists.entries(id).first().isEmpty())
+                assertEquals(listOf(track.uri), reopened.favorites().observe().first())
+            } finally { reopened.close() }
+        } finally { context.deleteDatabase(name) }
+        Unit
+    }
+
+    @Test fun restoreReturnsToLastPositionPausedAndSkipsMissingFiles() = runBlocking {
+        val file = File.createTempFile("bookmark", ".wav", context.cacheDir)
+        file.writeBytes(testWav())
+        val uri = file.toUri()
+        val store = PlaybackBookmark(context, context.getSharedPreferences("bookmark-test", Context.MODE_PRIVATE))
+        try {
+            withContext(Dispatchers.Main) {
+                val first = ExoPlayer.Builder(context).build()
+                try {
+                    val item = MediaItem.Builder().setMediaId(uri.toString()).setUri(uri)
+                        .setMediaMetadata(MediaMetadata.Builder().setTitle("Bookmark").build()).build()
+                    first.setMediaItem(item, 4250L)
+                    first.repeatMode = Player.REPEAT_MODE_ONE
+                    first.shuffleModeEnabled = true
+                    store.save(first)
+                } finally { first.release() }
+                val reopened = ExoPlayer.Builder(context).build()
+                try {
+                    store.restore(reopened)
+                    assertEquals(uri.toString(), reopened.currentMediaItem?.mediaId)
+                    assertEquals(4250L, reopened.currentPosition)
+                    assertFalse(reopened.playWhenReady)
+                    assertTrue(reopened.shuffleModeEnabled)
+                    assertEquals(Player.REPEAT_MODE_ONE, reopened.repeatMode)
+                    reopened.clearMediaItems()
+                    check(file.delete())
+                    store.restore(reopened)
+                    assertEquals(0, reopened.mediaItemCount)
+                } finally { reopened.release() }
+            }
+        } finally { store.clear(); file.delete() }
+        Unit
+    }
+}

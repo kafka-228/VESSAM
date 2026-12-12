@@ -10,7 +10,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.Lifecycle
+import androidx.media3.common.Player
+import com.vessam.music.library.Track
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.platform.app.InstrumentationRegistry
@@ -66,6 +69,26 @@ class BackgroundPlaybackTest {
                 remote.pause()
                 remote.seekTo(4000)
             }
+            ui.activityRule.scenario.onActivity { activity ->
+                val model = ViewModelProvider(activity)[MusicViewModel::class.java]
+                val id = tag.removePrefix("track:")
+                model.enqueue(Track(id, "Second entry", "", "", "", null, 20000))
+                model.move(1, id, 0)
+                model.remove(1, id)
+                model.shuffle()
+                model.repeatMode()
+            }
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            var updated = false
+            while (!updated && SystemClock.elapsedRealtime() < deadline) {
+                instrumentation.runOnMainSync {
+                    updated = remote.mediaItemCount == 1 &&
+                        remote.getMediaItemAt(0).mediaMetadata.title == "Second entry" &&
+                        remote.shuffleModeEnabled && remote.repeatMode == Player.REPEAT_MODE_ALL
+                }
+                if (!updated) SystemClock.sleep(50)
+            }
+            assertTrue("Queue edits and mode changes must reach the service", updated)
         } finally {
             instrumentation.runOnMainSync {
                 if (future.isDone && !future.isCancelled) runCatching { future.get().stop() }
@@ -75,13 +98,14 @@ class BackgroundPlaybackTest {
         }
     }
 
-    private fun testWav(): ByteArray {
-        val rate = 8000
-        val bytes = 20 * rate * 2
-        return ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray()); putInt(bytes + 36); put("WAVEfmt ".toByteArray())
-            putInt(16); putShort(1); putShort(1); putInt(rate); putInt(rate * 2)
-            putShort(2); putShort(16); put("data".toByteArray()); putInt(bytes)
-        }.array()
-    }
+}
+
+internal fun testWav(): ByteArray {
+    val rate = 8000
+    val bytes = 20 * rate * 2
+    return ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN).apply {
+        put("RIFF".toByteArray()); putInt(bytes + 36); put("WAVEfmt ".toByteArray())
+        putInt(16); putShort(1); putShort(1); putInt(rate); putInt(rate * 2)
+        putShort(2); putShort(16); put("data".toByteArray()); putInt(bytes)
+    }.array()
 }

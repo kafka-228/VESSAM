@@ -28,6 +28,7 @@ data class Transport(
     val connected: Boolean = false, val failed: Boolean = false, val trackFailed: Boolean = false,
     val id: String? = null, val title: String = "", val artist: String = "",
     val playing: Boolean = false, val previous: Boolean = false, val next: Boolean = false,
+    val currentIndex: Int = -1, val repeat: Int = Player.REPEAT_MODE_OFF, val shuffle: Boolean = false,
     val duration: Long = 0
 )
 
@@ -47,11 +48,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         LibraryOrder.entries.find { it.name == values[sortKey] } ?: LibraryOrder.TITLE
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryOrder.TITLE)
 
-    private val catalog = combine(access, reload) { granted, _ -> granted }.flatMapLatest { granted ->
+    val catalog = combine(access, reload) { granted, _ -> granted }.flatMapLatest { granted ->
         if (!granted) flowOf(Catalog(loading = false))
         else repository.changes().mapLatest { Catalog(repository.read(), loading = false) }
             .onStart { emit(Catalog()) }.catch { emit(Catalog(loading = false, failed = true)) }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Catalog())
 
     val library = combine(catalog, query, order, favorites, favoritesOnly) { state, text, sort, liked, only ->
         withContext(Dispatchers.Default) { state.copy(tracks = visibleTracks(state.tracks, text, sort, liked, only)) }
@@ -62,12 +63,34 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun sort(value: LibraryOrder) { viewModelScope.launch { preferences.edit { it[sortKey] = value.name } } }
     fun favorite(uri: String) { viewModelScope.launch { database.favorites().toggle(uri) } }
 
+    private val lists = database.playlists()
+    val playlists = lists.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    fun entries(id: Long) = lists.entries(id)
+    fun createPlaylist(name: String, track: Track? = null) {
+        if (name.isNotBlank()) viewModelScope.launch { lists.create(name, track) }
+    }
+    fun renamePlaylist(id: Long, name: String) {
+        if (name.isNotBlank()) viewModelScope.launch { lists.rename(id, name.trim()) }
+    }
+    fun deletePlaylist(id: Long) { viewModelScope.launch { lists.delete(id) } }
+    fun addToPlaylist(id: Long, track: Track) { viewModelScope.launch { lists.add(id, track) } }
+    fun removeFromPlaylist(entry: Long) { viewModelScope.launch { lists.remove(entry) } }
+
+    private val queueItems = MutableStateFlow<List<MediaItem>>(emptyList())
+    val queue = queueItems.asStateFlow()
+    private fun updateQueue(player: Player) {
+        queueItems.value = List(player.mediaItemCount, player::getMediaItemAt)
+    }
+
     private var connection: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private val playbackState = MutableStateFlow(Transport())
     val playback = playbackState.asStateFlow()
     private val events = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) { synchronize(player) }
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) updateQueue(player)
+            synchronize(player)
+        }
     }
 
     fun connect() {
@@ -79,6 +102,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 if (this@MusicViewModel.controller === controller) {
                     this@MusicViewModel.controller = null
                     connection = null
+                    queueItems.value = emptyList()
                     playbackState.value = Transport(failed = true)
                 }
             }
@@ -90,6 +114,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     val remote = future.get()
                     controller = remote
                     remote.addListener(events)
+                    updateQueue(remote)
                     synchronize(remote)
                 } catch (_: java.util.concurrent.ExecutionException) {
                     connection = null
@@ -105,6 +130,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             title = player.mediaMetadata.title?.toString().orEmpty(),
             artist = player.mediaMetadata.artist?.toString().orEmpty(), playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
             previous = player.hasPreviousMediaItem(), next = player.hasNextMediaItem(),
+            currentIndex = player.currentMediaItemIndex, repeat = player.repeatMode, shuffle = player.shuffleModeEnabled,
             duration = player.duration.coerceAtLeast(0)
         )
     }
@@ -113,14 +139,51 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val index = queue.indexOfFirst { it.uri == track.uri }
         val player = controller ?: return
         if (index < 0) return
-        player.setMediaItems(queue.map { item ->
-            val metadata = MediaMetadata.Builder().setTitle(item.title).setArtist(item.artist)
-                .setAlbumTitle(item.album).setArtworkUri(item.artwork?.let(Uri::parse)).build()
-            MediaItem.Builder().setMediaId(item.uri).setUri(item.uri).setMediaMetadata(metadata).build()
-        }, index, 0)
+        player.setMediaItems(queue.map { it.mediaItem() }, index, 0)
         player.prepare()
         player.play()
     }
+
+    private fun Track.mediaItem(): MediaItem {
+        val metadata = MediaMetadata.Builder().setTitle(title).setArtist(artist)
+            .setAlbumTitle(album).setArtworkUri(artwork?.let(Uri::parse)).build()
+        return MediaItem.Builder().setMediaId(uri).setUri(uri).setMediaMetadata(metadata).build()
+    }
+
+    fun enqueue(track: Track) {
+        val player = controller ?: return
+        if (player.mediaItemCount == 0) player.pause()
+        player.addMediaItem(track.mediaItem())
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+    }
+
+    private fun matchingPlayer(index: Int, id: String): Player? = controller?.takeIf {
+        index in 0 until it.mediaItemCount && it.getMediaItemAt(index).mediaId == id
+    }
+
+    fun move(index: Int, id: String, destination: Int) {
+        val player = matchingPlayer(index, id) ?: return
+        if (destination in 0 until player.mediaItemCount) player.moveMediaItem(index, destination)
+    }
+
+    fun remove(index: Int, id: String) { matchingPlayer(index, id)?.removeMediaItem(index) }
+    fun select(index: Int, id: String) {
+        val player = matchingPlayer(index, id) ?: return
+        player.seekToDefaultPosition(index)
+        player.prepare()
+        player.play()
+    }
+
+    fun repeatMode() {
+        val player = controller ?: return
+        player.repeatMode = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    fun shuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
 
     fun toggle() {
         val player = controller ?: return

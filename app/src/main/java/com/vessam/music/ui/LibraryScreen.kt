@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.core.net.toUri
 import android.util.LruCache
 import android.util.Size
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.annotation.StringRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -65,15 +67,24 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
     val query by model.query.collectAsStateWithLifecycle()
     val order by model.order.collectAsStateWithLifecycle()
     val playback by model.playback.collectAsStateWithLifecycle()
+    var page by rememberSaveable { mutableIntStateOf(R.string.library) }
+    var add by remember { mutableStateOf<Track?>(null) }
+    BackHandler(enabled = page != R.string.library) { page = R.string.library }
     MaterialTheme(colorScheme = scheme) {
         Surface(color = Color.Black, contentColor = Color.White) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp)) {
                     Text("VESSAM", color = Mint, fontSize = 13.sp, letterSpacing = 4.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
-                    Text(stringResource(R.string.library), fontWeight = FontWeight.Light,
-                        style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(bottom = 12.dp))
-                    if (!granted) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (section in listOf(R.string.library, R.string.playlists, R.string.queue)) {
+                            FilterChip(page == section, { page = section }, { Text(stringResource(section)) })
+                        }
+                    }
+                    if (page == R.string.playlists) PlaylistsPage(model, playback.connected)
+                    else if (page == R.string.queue) QueuePage(model, playback)
+                    else if (!granted) {
                         Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
                     } else {
                         OutlinedTextField(value = query, onValueChange = { model.query.value = it },
@@ -107,12 +118,14 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                             else -> LazyColumn {
                                 items(catalog.tracks, key = { it.uri }) { track ->
                                     TrackRow(track, playback.id == track.uri, track.uri in liked, playback.connected,
-                                        { model.play(track, catalog.tracks) }, { model.favorite(track.uri) })
+                                        { model.play(track, catalog.tracks) }, { model.favorite(track.uri) },
+                                        { add = track }, { model.enqueue(track) })
                                 }
                             }
                         }
                     }
                 }
+                add?.let { AddToPlaylist(model, it) { add = null } }
                 if (playback.failed) Notice(R.string.player_error, R.string.retry, model::connect)
                 if (playback.id != null) NowPlaying(playback, model)
             }
@@ -141,7 +154,8 @@ private fun loadCover(resolver: ContentResolver, track: Track): Bitmap? {
 }
 
 @Composable
-private fun TrackRow(track: Track, active: Boolean, liked: Boolean, enabled: Boolean, play: () -> Unit, favorite: () -> Unit) {
+private fun TrackRow(track: Track, active: Boolean, liked: Boolean, enabled: Boolean, play: () -> Unit, favorite: () -> Unit,
+                     playlist: () -> Unit, enqueue: () -> Unit) {
     val resolver = LocalContext.current.contentResolver
     val image by produceState<Bitmap?>(null, track.uri, track.artwork) {
         value = withContext(Dispatchers.IO) { loadCover(resolver, track) }
@@ -157,6 +171,10 @@ private fun TrackRow(track: Track, active: Boolean, liked: Boolean, enabled: Boo
             Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (active) Mint else Color.White)
             Text(track.artist.ifBlank { stringResource(R.string.unknown_artist) }, color = Muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        }
+        MoreMenu(R.string.more) { close ->
+            MenuAction(R.string.add_to_playlist, close, action = playlist)
+            MenuAction(R.string.add_to_queue, close, enabled, enqueue)
         }
         val label = stringResource(if (liked) R.string.remove_favorite else R.string.add_favorite)
         IconButton(favorite, Modifier.semantics { contentDescription = label }) {

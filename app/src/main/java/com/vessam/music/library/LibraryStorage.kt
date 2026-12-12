@@ -2,6 +2,7 @@ package com.vessam.music.library
 
 import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -35,7 +36,9 @@ abstract class Favorites {
     }
 }
 
-@Database(entities = [Favorite::class], version = 1)
+@Database(entities = [Favorite::class, Playlist::class, PlaylistEntry::class], version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)])
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun favorites(): Favorites
+    abstract fun playlists(): Playlists
 }
