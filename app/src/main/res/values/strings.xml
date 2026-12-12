@@ -62,4 +62,6 @@
     <string name="home_popular">Most played</string>
     <string name="home_albums">Albums</string>
     <string name="home_no_history">Play a track to start your listening history.</string>
+    <string name="time_elapsed_description">Elapsed %1$s</string>
+    <string name="time_remaining_description">Remaining %1$s</string>
 </resources>

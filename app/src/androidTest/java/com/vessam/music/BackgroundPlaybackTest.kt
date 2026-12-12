@@ -10,6 +10,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
@@ -64,6 +68,26 @@ class BackgroundPlaybackTest {
             ui.onNodeWithTag("nav-${R.string.home}").performClick()
             ui.waitUntil(15000) { ui.onAllNodesWithTag("home-recent").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("open-player").performClick()
+            ui.onNodeWithTag("full-player").assertExists()
+            val like = ui.onNodeWithTag("player-favorite")
+            like.performScrollTo().performClick()
+            ui.waitUntil(15000) { runCatching { like.assertIsSelected() }.isSuccess }
+            like.performClick()
+            val shuffle = ui.onNodeWithTag("player-shuffle")
+            shuffle.performScrollTo().performClick()
+            awaitController(remote, "Shuffle must change from the full player") { it.shuffleModeEnabled }
+            shuffle.performClick()
+            val repeat = ui.onNodeWithTag("player-repeat")
+            repeat.performScrollTo().performClick()
+            awaitController(remote, "Repeat must change from the full player") { it.repeatMode == Player.REPEAT_MODE_ALL }
+            repeat.performClick()
+            awaitController(remote, "Repeat one must follow repeat all") { it.repeatMode == Player.REPEAT_MODE_ONE }
+            repeat.performClick()
+            awaitController(remote, "Repeat and shuffle must return to off") {
+                it.repeatMode == Player.REPEAT_MODE_OFF && !it.shuffleModeEnabled
+            }
+            ui.onNodeWithTag("player-seek").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(.25f) }
+            awaitController(remote, "Seeking from the full player must advance the track") { it.currentPosition in 29_000..45_000 }
             ui.onNodeWithTag("player-queue").performClick()
             ui.onNodeWithTag("queue-page").assertExists()
             ui.onNodeWithTag("close-player").performClick()

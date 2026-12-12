@@ -52,10 +52,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-private val Mint = Color(0xFF80FFE1)
+internal val Mint = Color(0xFF80FFE1)
 internal val Panel = Color(0xFF12151B)
 internal val Muted = Color(0xFF9299A6)
-private val Background = Color(0xFF08090C)
+internal val Background = Color(0xFF08090C)
 internal val Ink = Color(0xFFF4F6F8)
 internal val CardShape = RoundedCornerShape(14.dp)
 private val scheme = darkColorScheme(primary = Mint, onPrimary = Color.Black,
@@ -110,7 +110,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                             }
                         }
                         if (queueOpen) Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
-                        else PlaybackDetails(playback, model)
+                        else FullPlayer(playback, playback.id in liked, model)
                     } else if (page == R.string.home) {
                         if (granted) HomePage(model, playback.connected) { page = R.string.library }
                         else Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
@@ -182,11 +182,11 @@ private val covers = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
 }
 
-private fun loadCover(resolver: ContentResolver, uri: String, artwork: String?): Bitmap? {
-    val key = artwork ?: uri
+internal fun loadCover(resolver: ContentResolver, uri: String, artwork: String?, pixels: Int = 144): Bitmap? {
+    val key = "$pixels:${artwork ?: uri}"
     covers.get(key)?.let { return it }
     return try {
-        resolver.loadThumbnail(uri.toUri(), Size(144, 144), null).also { covers.put(key, it) }
+        resolver.loadThumbnail(uri.toUri(), Size(pixels, pixels), null).also { covers.put(key, it) }
     } catch (_: IOException) { null } catch (_: SecurityException) { null }
 }
 
@@ -309,10 +309,10 @@ private fun Categories(order: LibraryOrder, sort: (LibraryOrder) -> Unit) {
 }
 
 @Composable
-private fun playbackPosition(state: Transport, model: MusicViewModel): State<Long> {
+internal fun playbackPosition(state: Transport, model: MusicViewModel): State<Long> {
     val owner = LocalLifecycleOwner.current
-    val position = remember(state.id) { mutableLongStateOf(0L) }
-    LaunchedEffect(owner, state.id, state.playing) {
+    val position = remember(state.id) { mutableLongStateOf(state.positionMs) }
+    LaunchedEffect(owner, state.id, state.playing, state.positionMs.takeUnless { state.playing }) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             do {
                 position.longValue = model.position()
@@ -324,41 +324,14 @@ private fun playbackPosition(state: Transport, model: MusicViewModel): State<Lon
 }
 
 @Composable
-private fun PlaybackDetails(state: Transport, model: MusicViewModel) {
-    val position by playbackPosition(state, model)
-    var drag by remember(state.id) { mutableStateOf<Float?>(null) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
-        Cover(state.id.orEmpty(), state.artwork, Modifier.align(Alignment.CenterHorizontally).size(144.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(state.title, color = Mint, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                Text(if (state.trackFailed) stringResource(R.string.file_error) else state.artist,
-                    color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-            }
-            MediaButton(R.drawable.ic_previous, R.string.previous, state.previous, model::previous)
-            PlaybackToggle(state, model)
-            MediaButton(R.drawable.ic_next, R.string.next, state.next, model::next)
-        }
-        if (state.duration > 0) {
-            val label = stringResource(R.string.position)
-            Slider(value = drag ?: (position.toFloat() / state.duration).coerceIn(0f, 1f),
-                onValueChange = { drag = it }, onValueChangeFinished = {
-                    drag?.let { model.seek((it * state.duration).toLong()) }
-                    drag = null
-                }, modifier = Modifier.fillMaxWidth().semantics { contentDescription = label })
-        }
-    }
-}
-
-@Composable
-private fun PlaybackToggle(state: Transport, model: MusicViewModel) {
+internal fun PlaybackToggle(state: Transport, model: MusicViewModel) {
     val playing = state.playing && !state.trackFailed
     MediaButton(if (playing) R.drawable.ic_pause else R.drawable.ic_play,
         if (playing) R.string.pause else R.string.play, true, model::toggle)
 }
 
 @Composable
-private fun MediaButton(icon: Int, label: Int, enabled: Boolean, click: () -> Unit) {
+internal fun MediaButton(icon: Int, label: Int, enabled: Boolean, click: () -> Unit) {
     IconButton(click, enabled = enabled) {
         Icon(painterResource(icon), stringResource(label), modifier = Modifier.size(24.dp))
     }

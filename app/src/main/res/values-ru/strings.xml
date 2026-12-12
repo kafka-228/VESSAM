@@ -62,4 +62,6 @@
     <string name="home_popular">Самые прослушиваемые</string>
     <string name="home_albums">Альбомы</string>
     <string name="home_no_history">Запустите трек, чтобы начать историю прослушиваний.</string>
+    <string name="time_elapsed_description">Прошло %1$s</string>
+    <string name="time_remaining_description">Осталось %1$s</string>
 </resources>

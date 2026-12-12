@@ -29,7 +29,7 @@ data class Transport(
     val id: String? = null, val title: String = "", val artist: String = "",
     val playing: Boolean = false, val previous: Boolean = false, val next: Boolean = false,
     val currentIndex: Int = -1, val repeat: Int = Player.REPEAT_MODE_OFF, val shuffle: Boolean = false,
-    val artwork: String? = null, val duration: Long = 0
+    val artwork: String? = null, val duration: Long = 0, val positionMs: Long = 0
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -146,7 +146,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             previous = player.hasPreviousMediaItem(), next = player.hasNextMediaItem(),
             currentIndex = player.currentMediaItemIndex, repeat = player.repeatMode, shuffle = player.shuffleModeEnabled,
             artwork = player.mediaMetadata.artworkUri?.toString(),
-            duration = player.duration.coerceAtLeast(0)
+            duration = player.duration.coerceAtLeast(0),
+            positionMs = player.currentPosition.coerceAtLeast(0)
         )
     }
 

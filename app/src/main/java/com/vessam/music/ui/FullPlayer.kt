@@ -1,0 +1,172 @@
+package com.vessam.music.ui
+
+import android.graphics.Bitmap
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import com.vessam.music.MusicViewModel
+import com.vessam.music.R
+import com.vessam.music.Transport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private data class PlayerArtwork(val image: ImageBitmap, val tint: Color)
+
+private fun averageArtworkColor(bitmap: Bitmap): Color {
+    var red = 0f
+    var green = 0f
+    var blue = 0f
+    var weight = 0f
+    for (row in 0 until 12) {
+        for (column in 0 until 12) {
+            val pixel = Color(bitmap.getPixel(column * bitmap.width / 12, row * bitmap.height / 12))
+            val saturation = maxOf(pixel.red, pixel.green, pixel.blue) - minOf(pixel.red, pixel.green, pixel.blue)
+            val sampleWeight = pixel.alpha * (.25f + saturation)
+            red += pixel.red * sampleWeight
+            green += pixel.green * sampleWeight
+            blue += pixel.blue * sampleWeight
+            weight += sampleWeight
+        }
+    }
+    return if (weight > 0) Color(red / weight, green / weight, blue / weight) else Mint
+}
+
+@StringRes
+internal fun repeatLabel(mode: Int) = when (mode) {
+    Player.REPEAT_MODE_ONE -> R.string.repeat_one
+    Player.REPEAT_MODE_ALL -> R.string.repeat_all
+    else -> R.string.repeat_off
+}
+
+@Composable
+internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewModel) {
+    val id = state.id ?: return
+    val resolver = LocalContext.current.contentResolver
+    val art by produceState<PlayerArtwork?>(null, id, state.artwork) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            val bitmap = loadCover(resolver, id, state.artwork, 640) ?: return@withContext null
+            val readable = if (bitmap.config == Bitmap.Config.HARDWARE)
+                bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return@withContext null
+            else bitmap
+            PlayerArtwork(readable.asImageBitmap(), averageArtworkColor(readable))
+        }
+    }
+    val tint = art?.tint ?: Color.hsv((id.hashCode().toUInt() % 360u).toFloat(), .46f, .52f)
+    Box(Modifier.fillMaxSize().testTag("full-player")) {
+        art?.let {
+            Image(it.image, null, Modifier.matchParentSize().blur(44.dp), contentScale = ContentScale.Crop, alpha = .13f)
+        }
+        Box(Modifier.matchParentSize().drawWithCache {
+            val gradient = Brush.radialGradient(listOf(tint.copy(alpha = .46f), Background),
+                center = Offset(size.width / 2, size.height * .18f), radius = size.maxDimension * .78f)
+            onDrawBehind { drawRect(gradient) }
+        })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.widthIn(max = 336.dp).fillMaxWidth(.9f).aspectRatio(1f).clip(CardShape)
+                .background(Brush.linearGradient(listOf(tint, Panel))), contentAlignment = Alignment.Center) {
+                val image = art?.image
+                if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Text("♪", color = Ink, fontSize = 66.sp)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(state.title, style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (state.trackFailed) stringResource(R.string.file_error)
+                        else state.artist.ifBlank { stringResource(R.string.unknown_artist) },
+                        color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val label = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
+                IconButton({ model.favorite(id) }, Modifier.testTag("player-favorite").semantics {
+                    contentDescription = label
+                    selected = favorite
+                }) {
+                    Text(if (favorite) "♥" else "♡", color = if (favorite) Mint else Ink, fontSize = 26.sp)
+                }
+            }
+
+            if (state.duration > 0) PlayerProgress(state, model)
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                MediaButton(R.drawable.ic_previous, R.string.previous, state.previous, model::previous)
+                Box(Modifier.size(58.dp).clip(CardShape).background(Panel), contentAlignment = Alignment.Center) {
+                    PlaybackToggle(state, model)
+                }
+                MediaButton(R.drawable.ic_next, R.string.next, state.next, model::next)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(state.shuffle, model::shuffle, { Text(stringResource(R.string.shuffle)) },
+                    modifier = Modifier.testTag("player-shuffle"))
+                FilterChip(state.repeat != Player.REPEAT_MODE_OFF, model::repeatMode,
+                    { Text(stringResource(repeatLabel(state.repeat))) }, modifier = Modifier.testTag("player-repeat"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerProgress(state: Transport, model: MusicViewModel) {
+    val position by playbackPosition(state, model)
+    var drag by remember(state.id) { mutableStateOf<Float?>(null) }
+    val shown = (drag?.let { (it * state.duration).toLong() } ?: position).coerceIn(0L, state.duration)
+    val label = stringResource(R.string.position)
+    Column {
+        Slider(value = (shown.toFloat() / state.duration).coerceIn(0f, 1f),
+            onValueChange = { drag = it }, onValueChangeFinished = {
+                drag?.let { model.seek((it * state.duration).toLong()) }
+                drag = null
+            }, modifier = Modifier.fillMaxWidth().testTag("player-seek").semantics { contentDescription = label })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val elapsed = playbackTime(shown)
+            val remaining = playbackTime(state.duration - shown)
+            val elapsedLabel = stringResource(R.string.time_elapsed_description, elapsed)
+            val remainingLabel = stringResource(R.string.time_remaining_description, remaining)
+            Text(elapsed, Modifier.semantics { contentDescription = elapsedLabel },
+                color = Muted, style = MaterialTheme.typography.labelMedium)
+            Text("−$remaining", Modifier.semantics { contentDescription = remainingLabel },
+                color = Muted, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+internal fun playbackTime(milliseconds: Long): String {
+    val seconds = milliseconds.coerceAtLeast(0) / 1000
+    val tail = (seconds % 60).toString().padStart(2, '0')
+    if (seconds < 3600) return "${seconds / 60}:$tail"
+    val minutes = (seconds / 60 % 60).toString().padStart(2, '0')
+    return "${seconds / 3600}:$minutes:$tail"
+}

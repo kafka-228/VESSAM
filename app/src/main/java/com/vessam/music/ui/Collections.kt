@@ -140,11 +140,7 @@ internal fun QueuePage(model: MusicViewModel, state: Transport) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(state.shuffle, model::shuffle, { Text(stringResource(R.string.shuffle)) })
-        FilterChip(state.repeat != Player.REPEAT_MODE_OFF, model::repeatMode, { Text(stringResource(when (state.repeat) {
-            Player.REPEAT_MODE_ONE -> R.string.repeat_one
-            Player.REPEAT_MODE_ALL -> R.string.repeat_all
-            else -> R.string.repeat_off
-        })) })
+        FilterChip(state.repeat != Player.REPEAT_MODE_OFF, model::repeatMode, { Text(stringResource(repeatLabel(state.repeat))) })
     }
     LazyColumn {
         itemsIndexed(items) { index, item ->
