@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
 import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.AndroidViewModel
@@ -38,6 +39,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val database = LibraryDatabase.get(application)
     private val preferences = application.libraryPreferences
     private val sortKey = stringPreferencesKey("sort")
+    private val hapticsKey = booleanPreferencesKey("player_haptics")
+    val haptics = preferences.data.map { it[hapticsKey] ?: true }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    fun setHaptics(enabled: Boolean) {
+        viewModelScope.launch { preferences.edit { it[hapticsKey] = enabled } }
+    }
     private val access = MutableStateFlow(false)
     private val reload = MutableStateFlow(0)
     val query = MutableStateFlow("")

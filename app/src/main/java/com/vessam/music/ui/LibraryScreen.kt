@@ -6,6 +6,21 @@ import androidx.core.net.toUri
 import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.annotation.StringRes
 import androidx.compose.foundation.*
@@ -70,13 +85,13 @@ private fun LibraryOrder.label() = when (this) {
     LibraryOrder.GENRE -> R.string.genre
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolean, request: () -> Unit) {
-    val catalog by model.library.collectAsStateWithLifecycle()
     val liked by model.favorites.collectAsStateWithLifecycle()
-    val only by model.favoritesOnly.collectAsStateWithLifecycle()
-    val query by model.query.collectAsStateWithLifecycle()
     val order by model.order.collectAsStateWithLifecycle()
+    val haptics by model.haptics.collectAsStateWithLifecycle()
+    val pageState = rememberSaveableStateHolder()
     val playback by model.playback.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableIntStateOf(R.string.home) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
@@ -96,78 +111,127 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
         }
     }
     MaterialTheme(colorScheme = scheme) {
-        Surface(color = Background, contentColor = Ink) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp)) {
-                    Text(stringResource(if (playerOpen) R.string.now_playing else page),
-                        color = Ink, style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(vertical = 12.dp).testTag("page-title"))
-                    if (playerOpen) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton({ playerOpen = false; queueOpen = false }, Modifier.testTag("close-player")) { Text(stringResource(R.string.back)) }
-                            TextButton({ queueOpen = !queueOpen }, Modifier.testTag("player-queue")) {
-                                Text(stringResource(if (queueOpen) R.string.now_playing else R.string.queue))
-                            }
-                        }
-                        if (queueOpen) Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
-                        else FullPlayer(playback, playback.id in liked, model)
-                    } else if (page == R.string.home) {
-                        if (granted) HomePage(model, playback.connected) { page = R.string.library }
-                        else Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
-                    } else if (page == R.string.settings) {
-                        Text(stringResource(R.string.library_preferences), color = Muted)
-                        Categories(order, model::sort)
-                    } else if (page == R.string.playlists) PlaylistsPage(model, playback.connected)
-                    else if (!granted) {
-                        Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
-                    } else {
-                        SearchBox(query) { model.query.value = it }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { Categories(order, model::sort) }
-                            val favoriteLabel = stringResource(R.string.favorites)
-                            IconButton({ model.favoritesOnly.value = !only },
-                                Modifier.semantics { contentDescription = favoriteLabel; selected = only }) {
-                                Text(if (only) "♥" else "♡", color = if (only) Mint else Muted, fontSize = 23.sp)
-                            }
-                        }
-                        when {
-                            catalog.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                            catalog.failed -> Notice(R.string.load_error, R.string.retry, model::refresh)
-                            catalog.tracks.isEmpty() -> Text(stringResource(when {
-                                query.isNotBlank() -> R.string.no_results
-                                only -> R.string.empty_favorites
-                                else -> R.string.empty
-                            }), color = Muted)
-                            else -> LazyColumn {
-                                fun section(tracks: List<Track>, group: String?) {
-                                    items(tracks, key = { "${group.orEmpty()}:${it.uri}" }) { track ->
-                                        TrackRow(track, playback.id == track.uri, track.uri in liked, playback.connected,
-                                            { model.play(track, tracks) }, { model.favorite(track.uri) },
-                                            { add = track }, { model.enqueue(track) })
+        CompositionLocalProvider(LocalPlayerHaptics provides haptics) {
+            val feedback = playerHaptic()
+            val hapticsLabel = stringResource(R.string.player_haptics)
+            Surface(color = Background, contentColor = Ink) {
+                SharedTransitionLayout(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                    AnimatedContent(
+                        targetState = playerOpen,
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            (fadeIn(tween(240)) + scaleIn(tween(240), initialScale = .985f)) togetherWith fadeOut(tween(160))
+                        },
+                        label = "Player expansion"
+                    ) { expanded ->
+                        val art = Modifier.sharedBounds(rememberSharedContentState("player-artwork"), this)
+                        Column(Modifier.fillMaxSize()) {
+                            if (expanded) {
+                                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                                    PageTitle(R.string.now_playing)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton({ feedback(); playerOpen = false; queueOpen = false },
+                                            Modifier.testTag("close-player")) { Text(stringResource(R.string.back)) }
+                                        TextButton({ feedback(); queueOpen = !queueOpen }, Modifier.testTag("player-queue")) {
+                                            Text(stringResource(if (queueOpen) R.string.now_playing else R.string.queue))
+                                        }
+                                    }
+                                    if (queueOpen) Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
+                                    else FullPlayer(playback, playback.id in liked, model, art)
+                                }
+                            } else {
+                                AnimatedContent(page, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+                                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(110)) },
+                                    label = "Library pages") { tab ->
+                                    pageState.SaveableStateProvider(tab) {
+                                        Column(Modifier.fillMaxSize()) {
+                                            PageTitle(tab)
+                                            if (tab == R.string.home) {
+                                                if (granted) HomePage(model, playback.connected) { page = R.string.library }
+                                                else Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
+                                            } else if (tab == R.string.settings) {
+                                                Text(stringResource(R.string.library_preferences), color = Muted)
+                                                Categories(order, model::sort)
+                                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(stringResource(R.string.player_haptics), Modifier.weight(1f))
+                                                    Switch(haptics, model::setHaptics, Modifier.testTag("settings-haptics").semantics {
+                                                        contentDescription = hapticsLabel
+                                                    })
+                                                }
+                                            } else if (tab == R.string.playlists) PlaylistsPage(model, playback.connected)
+                                            else if (!granted) {
+                                                Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
+                                            } else {
+                                                TracksTab(model, playback) { add = it }
+                                            }
+                                        }
                                     }
                                 }
-                                if (catalog.groups.isEmpty()) section(catalog.tracks, null)
-                                else for ((genre, tracks) in catalog.groups) {
-                                    item(key = "header:$genre") {
-                                        Text(genre.ifEmpty { stringResource(if (order == LibraryOrder.GENRE) R.string.unknown_genre else R.string.unknown_category) },
-                                            Modifier.padding(vertical = 10.dp), color = Mint,
-                                            style = MaterialTheme.typography.titleSmall)
-                                    }
-                                    section(tracks, genre)
+                                if (playback.failed) Notice(R.string.player_error, R.string.retry, model::connect)
+                                if (playback.id != null) MiniPlayer(playback, model, art) {
+                                    feedback()
+                                    playerOpen = true
                                 }
+                                BottomTabs(page) { if (page != it) { feedback(); page = it } }
                             }
                         }
                     }
                 }
-                add?.let { AddToPlaylist(model, it) { add = null } }
-                if (playback.failed) Notice(R.string.player_error, R.string.retry, model::connect)
-                if (!playerOpen) {
-                    if (playback.id != null) MiniPlayer(playback, model) { playerOpen = true }
-                    BottomTabs(page) { page = it }
+            }
+            add?.let { AddToPlaylist(model, it) { add = null } }
+        }
+    }
+}
+
+@Composable
+private fun TracksTab(model: MusicViewModel, playback: Transport, add: (Track) -> Unit) {
+    val catalog by model.library.collectAsStateWithLifecycle()
+    val liked by model.favorites.collectAsStateWithLifecycle()
+    val only by model.favoritesOnly.collectAsStateWithLifecycle()
+    val query by model.query.collectAsStateWithLifecycle()
+    val order by model.order.collectAsStateWithLifecycle()
+    SearchBox(query) { model.query.value = it }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Categories(order, model::sort) }
+        val favoriteLabel = stringResource(R.string.favorites)
+        IconButton({ model.favoritesOnly.value = !only },
+            Modifier.semantics { contentDescription = favoriteLabel; selected = only }) {
+            Text(if (only) "♥" else "♡", color = if (only) Mint else Muted, fontSize = 23.sp)
+        }
+    }
+    when {
+        catalog.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        catalog.failed -> Notice(R.string.load_error, R.string.retry, model::refresh)
+        catalog.tracks.isEmpty() -> Text(stringResource(when {
+            query.isNotBlank() -> R.string.no_results
+            only -> R.string.empty_favorites
+            else -> R.string.empty
+        }), color = Muted)
+        else -> LazyColumn {
+            fun section(tracks: List<Track>, group: String?) {
+                items(tracks, key = { "${group.orEmpty()}:${it.uri}" }) { track ->
+                    TrackRow(track, playback.id == track.uri, playback.playing, track.uri in liked, playback.connected,
+                        { model.play(track, tracks) }, { model.favorite(track.uri) },
+                        { add(track) }, { model.enqueue(track) })
                 }
+            }
+            if (catalog.groups.isEmpty()) section(catalog.tracks, null)
+            else for ((genre, tracks) in catalog.groups) {
+                item(key = "header:$genre") {
+                    Text(genre.ifEmpty { stringResource(if (order == LibraryOrder.GENRE) R.string.unknown_genre else R.string.unknown_category) },
+                        Modifier.padding(vertical = 10.dp), color = Mint,
+                        style = MaterialTheme.typography.titleSmall)
+                }
+                section(tracks, genre)
             }
         }
     }
+}
+
+@Composable
+private fun PageTitle(title: Int) {
+    Text(stringResource(title), color = Ink, style = MaterialTheme.typography.headlineMedium,
+        modifier = Modifier.padding(vertical = 12.dp).testTag("page-title"))
 }
 
 @Composable
@@ -191,7 +255,7 @@ internal fun loadCover(resolver: ContentResolver, uri: String, artwork: String?,
 }
 
 @Composable
-private fun TrackRow(track: Track, active: Boolean, liked: Boolean, enabled: Boolean, play: () -> Unit, favorite: () -> Unit,
+private fun TrackRow(track: Track, active: Boolean, playing: Boolean, liked: Boolean, enabled: Boolean, play: () -> Unit, favorite: () -> Unit,
                      playlist: () -> Unit, enqueue: () -> Unit) {
     val currentTrackLabel = stringResource(R.string.current_track)
     Row(Modifier.fillMaxWidth().testTag("track:" + track.uri).clickable(enabled = enabled, onClick = play).padding(vertical = 5.dp),
@@ -202,7 +266,7 @@ private fun TrackRow(track: Track, active: Boolean, liked: Boolean, enabled: Boo
             Text(track.artist.ifBlank { stringResource(R.string.unknown_artist) }, color = Muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         }
-        if (active) Text("▂▅▃", color = Mint, modifier = Modifier.clearAndSetSemantics {
+        if (active) PlayingIndicator(playing, Modifier.clearAndSetSemantics {
             contentDescription = currentTrackLabel
         })
         MoreMenu(R.string.more) { close ->
@@ -214,23 +278,30 @@ private fun TrackRow(track: Track, active: Boolean, liked: Boolean, enabled: Boo
 }
 
 @Composable
-internal fun Cover(uri: String, artwork: String?, modifier: Modifier) {
+internal fun Cover(uri: String, artwork: String?, modifier: Modifier, animate: Boolean = false) {
     val resolver = LocalContext.current.contentResolver
     val image by produceState<Bitmap?>(null, uri, artwork) {
-        value = null
+        if (!animate) value = null
         value = withContext(Dispatchers.IO) { loadCover(resolver, uri, artwork) }
     }
     val hue = (uri.hashCode().toUInt() % 360u).toFloat()
     Box(modifier.clip(RoundedCornerShape(9.dp)).background(Brush.linearGradient(listOf(
         Color.hsv(hue, .52f, .34f), Panel))), contentAlignment = Alignment.Center) {
-        val bitmap = image
-        if (bitmap == null) Text("♪", color = Ink, fontSize = 19.sp)
-        else Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (animate) {
+            Crossfade(image, animationSpec = tween(200), label = "Mini player cover") { CoverImage(it) }
+        } else CoverImage(image)
     }
 }
 
 @Composable
-private fun MiniPlayer(state: Transport, model: MusicViewModel, open: () -> Unit) {
+private fun CoverImage(bitmap: Bitmap?) {
+    if (bitmap == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text("♪", color = Ink, fontSize = 19.sp)
+    } else Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+}
+
+@Composable
+private fun MiniPlayer(state: Transport, model: MusicViewModel, artworkMotion: Modifier, open: () -> Unit) {
     val position = playbackPosition(state, model)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(CardShape).background(Panel)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -238,7 +309,7 @@ private fun MiniPlayer(state: Transport, model: MusicViewModel, open: () -> Unit
             Row(Modifier.weight(1f).testTag("open-player").clickable(onClickLabel = label, onClick = open)
                 .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Cover(state.id.orEmpty(), state.artwork, Modifier.size(38.dp))
+                Cover(state.id.orEmpty(), state.artwork, artworkMotion.size(38.dp), animate = true)
                 Column(Modifier.weight(1f)) {
                     Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                     Text(if (state.trackFailed) stringResource(R.string.file_error) else state.artist,
@@ -326,13 +397,28 @@ internal fun playbackPosition(state: Transport, model: MusicViewModel): State<Lo
 @Composable
 internal fun PlaybackToggle(state: Transport, model: MusicViewModel) {
     val playing = state.playing && !state.trackFailed
-    MediaButton(if (playing) R.drawable.ic_pause else R.drawable.ic_play,
-        if (playing) R.string.pause else R.string.play, true, model::toggle)
+    val feedback = playerHaptic()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = animateFloatAsState(if (pressed) .84f else 1f, spring(dampingRatio = .58f),
+        label = "Playback button press")
+    val label = stringResource(if (playing) R.string.pause else R.string.play)
+    IconButton(onClick = { feedback(); model.toggle() }, interactionSource = interaction,
+        modifier = Modifier.semantics { contentDescription = label }) {
+        Crossfade(playing, Modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        }, animationSpec = tween(160), label = "Play pause icon") { showPause ->
+            Icon(painterResource(if (showPause) R.drawable.ic_pause else R.drawable.ic_play),
+                contentDescription = null, modifier = Modifier.size(24.dp))
+        }
+    }
 }
 
 @Composable
 internal fun MediaButton(icon: Int, label: Int, enabled: Boolean, click: () -> Unit) {
-    IconButton(click, enabled = enabled) {
+    val feedback = playerHaptic()
+    IconButton({ feedback(); click() }, enabled = enabled) {
         Icon(painterResource(icon), stringResource(label), modifier = Modifier.size(24.dp))
     }
 }

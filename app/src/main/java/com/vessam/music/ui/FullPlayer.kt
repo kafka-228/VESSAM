@@ -2,6 +2,10 @@ package com.vessam.music.ui
 
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
+import androidx.core.graphics.get
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -49,7 +53,7 @@ private fun averageArtworkColor(bitmap: Bitmap): Color {
     var weight = 0f
     for (row in 0 until 12) {
         for (column in 0 until 12) {
-            val pixel = Color(bitmap.getPixel(column * bitmap.width / 12, row * bitmap.height / 12))
+            val pixel = Color(bitmap[column * bitmap.width / 12, row * bitmap.height / 12])
             val saturation = maxOf(pixel.red, pixel.green, pixel.blue) - minOf(pixel.red, pixel.green, pixel.blue)
             val sampleWeight = pixel.alpha * (.25f + saturation)
             red += pixel.red * sampleWeight
@@ -69,11 +73,10 @@ internal fun repeatLabel(mode: Int) = when (mode) {
 }
 
 @Composable
-internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewModel) {
+internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewModel, artworkMotion: Modifier = Modifier) {
     val id = state.id ?: return
     val resolver = LocalContext.current.contentResolver
     val art by produceState<PlayerArtwork?>(null, id, state.artwork) {
-        value = null
         value = withContext(Dispatchers.IO) {
             val bitmap = loadCover(resolver, id, state.artwork, 640) ?: return@withContext null
             val readable = if (bitmap.config == Bitmap.Config.HARDWARE)
@@ -82,23 +85,33 @@ internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewMod
             PlayerArtwork(readable.asImageBitmap(), averageArtworkColor(readable))
         }
     }
-    val tint = art?.tint ?: Color.hsv((id.hashCode().toUInt() % 360u).toFloat(), .46f, .52f)
+    val tint = animateColorAsState(
+        art?.tint ?: Color.hsv((id.hashCode().toUInt() % 360u).toFloat(), .46f, .52f),
+        tween(300), label = "Artwork palette"
+    )
+    val feedback = playerHaptic()
     Box(Modifier.fillMaxSize().testTag("full-player")) {
-        art?.let {
-            Image(it.image, null, Modifier.matchParentSize().blur(44.dp), contentScale = ContentScale.Crop, alpha = .13f)
+        Crossfade(art?.image, Modifier.matchParentSize().blur(44.dp), tween(260), label = "Artwork backdrop") { image ->
+            if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .13f)
         }
         Box(Modifier.matchParentSize().drawWithCache {
-            val gradient = Brush.radialGradient(listOf(tint.copy(alpha = .46f), Background),
+            val gradient = Brush.radialGradient(listOf(tint.value.copy(alpha = .46f), Background),
                 center = Offset(size.width / 2, size.height * .18f), radius = size.maxDimension * .78f)
             onDrawBehind { drawRect(gradient) }
         })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.widthIn(max = 336.dp).fillMaxWidth(.9f).aspectRatio(1f).clip(CardShape)
-                .background(Brush.linearGradient(listOf(tint, Panel))), contentAlignment = Alignment.Center) {
-                val image = art?.image
-                if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else Text("♪", color = Ink, fontSize = 66.sp)
+            Box(artworkMotion.widthIn(max = 336.dp).fillMaxWidth(.9f).aspectRatio(1f).clip(CardShape)
+                .drawWithCache {
+                    val gradient = Brush.linearGradient(listOf(tint.value, Panel))
+                    onDrawBehind { drawRect(gradient) }
+                }) {
+                Crossfade(art?.image, Modifier.fillMaxSize(), tween(240), label = "Full player cover") { image ->
+                    if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("♪", color = Ink, fontSize = 66.sp)
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -111,7 +124,7 @@ internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewMod
                     )
                 }
                 val label = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
-                IconButton({ model.favorite(id) }, Modifier.testTag("player-favorite").semantics {
+                IconButton({ feedback(); model.favorite(id) }, Modifier.testTag("player-favorite").semantics {
                     contentDescription = label
                     selected = favorite
                 }) {
@@ -129,9 +142,9 @@ internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewMod
                 MediaButton(R.drawable.ic_next, R.string.next, state.next, model::next)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(state.shuffle, model::shuffle, { Text(stringResource(R.string.shuffle)) },
+                FilterChip(state.shuffle, { feedback(); model.shuffle() }, { Text(stringResource(R.string.shuffle)) },
                     modifier = Modifier.testTag("player-shuffle"))
-                FilterChip(state.repeat != Player.REPEAT_MODE_OFF, model::repeatMode,
+                FilterChip(state.repeat != Player.REPEAT_MODE_OFF, { feedback(); model.repeatMode() },
                     { Text(stringResource(repeatLabel(state.repeat))) }, modifier = Modifier.testTag("player-repeat"))
             }
         }

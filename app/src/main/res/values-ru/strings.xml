@@ -64,4 +64,5 @@
     <string name="home_no_history">Запустите трек, чтобы начать историю прослушиваний.</string>
     <string name="time_elapsed_description">Прошло %1$s</string>
     <string name="time_remaining_description">Осталось %1$s</string>
+    <string name="player_haptics">Тактильный отклик плеера</string>
 </resources>

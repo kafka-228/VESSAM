@@ -13,6 +13,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.Lifecycle
@@ -57,6 +59,14 @@ class BackgroundPlaybackTest {
             val id = android.content.ContentUris.parseId(uri)
             val volume = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             val tag = "track:" + android.content.ContentUris.withAppendedId(volume, id)
+            ui.onNodeWithTag("nav-${R.string.settings}").performClick()
+            val haptics = ui.onNodeWithTag("settings-haptics")
+            haptics.assertIsOn().performClick()
+            ui.waitUntil(15000) { runCatching { haptics.assertIsOff() }.isSuccess }
+            ui.activityRule.scenario.recreate()
+            ui.waitUntil(15000) { runCatching { haptics.assertIsOff() }.isSuccess }
+            haptics.performClick()
+            ui.waitUntil(15000) { runCatching { haptics.assertIsOn() }.isSuccess }
             ui.onNodeWithTag("nav-${R.string.library}").performClick()
             ui.waitUntil(15000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag(tag).performClick()
