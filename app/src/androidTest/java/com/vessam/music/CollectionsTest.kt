@@ -15,6 +15,11 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.room.Room
+import com.vessam.music.appearance.Appearance
+import com.vessam.music.appearance.AppearanceFile
+import com.vessam.music.appearance.AppearancePreferences
+import com.vessam.music.appearance.PlayerStyle
+import com.vessam.music.appearance.SavedAppearance
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vessam.music.library.LibraryDatabase
 import com.vessam.music.library.Track
@@ -82,6 +87,33 @@ class CollectionsTest {
             writeJob.cancelAndJoin()
             val reopened = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + readJob)) { file }
             assertEquals(expected, EqualizerPreferences(reopened).settings.first())
+        } finally {
+            writeJob.cancelAndJoin()
+            readJob.cancelAndJoin()
+            file.delete()
+        }
+        Unit
+    }
+
+    @Test fun themeFileAndNamedAppearanceSurviveReopen() = runBlocking {
+        val style = Appearance(accent = 0xAABBCC, background = 0xEEEDEF, glow = .3f,
+            blur = 0, corner = 24, panelOpacity = .65f, motion = .45f,
+            playerStyle = PlayerStyle.COMPACT, artworkColors = false)
+        val fileText = AppearanceFile.encode(style)
+        assertEquals(style, AppearanceFile.decode(fileText))
+        assertNull(AppearanceFile.decode(fileText.replace("vessamTheme", "unknownVersion")))
+        assertNull(AppearanceFile.decode(fileText.replace(Regex("\"glow\": [^,]+"), "\"glow\": \"NaN\"")))
+        val file = File(context.cacheDir, "theme-${System.nanoTime()}.preferences_pb")
+        val writeJob = Job()
+        val readJob = Job()
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + writeJob)) { file }
+            AppearancePreferences(store).update { it.copy(active = style, saved = listOf(SavedAppearance("Night", style))) }
+            writeJob.cancelAndJoin()
+            val reopened = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + readJob)) { file }
+            val restored = AppearancePreferences(reopened).themes.first()
+            assertEquals(style, restored.active)
+            assertEquals(listOf(SavedAppearance("Night", style)), restored.saved)
         } finally {
             writeJob.cancelAndJoin()
             readJob.cancelAndJoin()

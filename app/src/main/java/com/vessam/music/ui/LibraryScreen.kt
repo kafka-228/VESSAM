@@ -12,6 +12,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -60,21 +61,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.vessam.music.MusicViewModel
 import com.vessam.music.R
 import com.vessam.music.Transport
+import com.vessam.music.appearance.motionDuration
 import com.vessam.music.library.LibraryOrder
 import com.vessam.music.library.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.IOException
-
-internal val Mint = Color(0xFF80FFE1)
-internal val Panel = Color(0xFF12151B)
-internal val Muted = Color(0xFF9299A6)
-internal val Background = Color(0xFF08090C)
-internal val Ink = Color(0xFFF4F6F8)
-internal val CardShape = RoundedCornerShape(14.dp)
-private val scheme = darkColorScheme(primary = Mint, onPrimary = Color.Black,
-    surface = Panel, background = Background, onBackground = Ink, onSurface = Ink)
 
 @StringRes
 private fun LibraryOrder.label() = when (this) {
@@ -91,6 +84,9 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
     val liked by model.favorites.collectAsStateWithLifecycle()
     val order by model.order.collectAsStateWithLifecycle()
     val haptics by model.haptics.collectAsStateWithLifecycle()
+    val collection by model.appearance.collectAsStateWithLifecycle()
+    val motion = collection.active.motion
+    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
     val pageState = rememberSaveableStateHolder()
     val playback by model.playback.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableIntStateOf(R.string.home) }
@@ -99,12 +95,13 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
     var equalizerOpen by rememberSaveable { mutableStateOf(false) }
     var visualizerOpen by rememberSaveable { mutableStateOf(false) }
     var add by remember { mutableStateOf<Track?>(null) }
-    BackHandler(enabled = playerOpen || page != R.string.home) {
+    BackHandler(enabled = playerOpen || page != R.string.home || appearanceOpen) {
         when {
             playerOpen && visualizerOpen -> visualizerOpen = false
             playerOpen && equalizerOpen -> equalizerOpen = false
             playerOpen && queueOpen -> queueOpen = false
             playerOpen -> playerOpen = false
+            appearanceOpen -> appearanceOpen = false
             else -> page = R.string.home
         }
     }
@@ -116,7 +113,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
             visualizerOpen = false
         }
     }
-    MaterialTheme(colorScheme = scheme) {
+    VessamTheme(collection.active) {
         CompositionLocalProvider(LocalPlayerHaptics provides haptics) {
             val feedback = playerHaptic()
             val hapticsLabel = stringResource(R.string.player_haptics)
@@ -126,11 +123,14 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                         targetState = playerOpen,
                         modifier = Modifier.fillMaxSize(),
                         transitionSpec = {
-                            (fadeIn(tween(240)) + scaleIn(tween(240), initialScale = .985f)) togetherWith fadeOut(tween(160))
+                            (fadeIn(tween(motionDuration(240, motion))) +
+                                scaleIn(tween(motionDuration(240, motion)), initialScale = 1f - .015f * motion)) togetherWith
+                                fadeOut(tween(motionDuration(160, motion)))
                         },
                         label = "Player expansion"
                     ) { expanded ->
-                        val art = Modifier.sharedBounds(rememberSharedContentState("player-artwork"), this)
+                        val art = if (motion > 0) Modifier.sharedBounds(rememberSharedContentState("player-artwork"), this,
+                            boundsTransform = { _, _ -> tween(motionDuration(330, motion)) }) else Modifier
                         Column(Modifier.fillMaxSize()) {
                             if (expanded && visualizerOpen) {
                                 VisualizerPage(model, playback.playing) { feedback(); visualizerOpen = false }
@@ -165,12 +165,14 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                 }
                             } else {
                                 AnimatedContent(page, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
-                                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(110)) },
+                                    transitionSpec = { fadeIn(tween(motionDuration(180, motion))) togetherWith fadeOut(tween(motionDuration(110, motion))) },
                                     label = "Library pages") { tab ->
                                     pageState.SaveableStateProvider(tab) {
                                         Column(Modifier.fillMaxSize()) {
-                                            PageTitle(tab)
-                                            if (tab == R.string.home) {
+                                            PageTitle(if (tab == R.string.settings && appearanceOpen) R.string.theme_editor else tab)
+                                            if (tab == R.string.settings && appearanceOpen) {
+                                                AppearancePage(model, collection) { appearanceOpen = false }
+                                            } else if (tab == R.string.home) {
                                                 if (granted) HomePage(model, playback.connected) { page = R.string.library }
                                                 else Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
                                             } else if (tab == R.string.settings) {
@@ -181,6 +183,9 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                                     Switch(haptics, model::setHaptics, Modifier.testTag("settings-haptics").semantics {
                                                         contentDescription = hapticsLabel
                                                     })
+                                                }
+                                                TextButton({ appearanceOpen = true }, Modifier.testTag("open-appearance")) {
+                                                    Text(stringResource(R.string.theme_editor))
                                                 }
                                             } else if (tab == R.string.playlists) PlaylistsPage(model, playback.connected)
                                             else if (!granted) {
@@ -196,7 +201,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                     feedback()
                                     playerOpen = true
                                 }
-                                BottomTabs(page) { if (page != it) { feedback(); page = it } }
+                                BottomTabs(page) { if (page != it) { feedback(); appearanceOpen = false; page = it } }
                             }
                         }
                     }
@@ -220,7 +225,7 @@ private fun TracksTab(model: MusicViewModel, playback: Transport, add: (Track) -
         val favoriteLabel = stringResource(R.string.favorites)
         IconButton({ model.favoritesOnly.value = !only },
             Modifier.semantics { contentDescription = favoriteLabel; selected = only }) {
-            Text(if (only) "♥" else "♡", color = if (only) Mint else Muted, fontSize = 23.sp)
+            Text(if (only) "♥" else "♡", color = if (only) Accent else Muted, fontSize = 23.sp)
         }
     }
     when {
@@ -243,7 +248,7 @@ private fun TracksTab(model: MusicViewModel, playback: Transport, add: (Track) -
             else for ((genre, tracks) in catalog.groups) {
                 item(key = "header:$genre") {
                     Text(genre.ifEmpty { stringResource(if (order == LibraryOrder.GENRE) R.string.unknown_genre else R.string.unknown_category) },
-                        Modifier.padding(vertical = 10.dp), color = Mint,
+                        Modifier.padding(vertical = 10.dp), color = Accent,
                         style = MaterialTheme.typography.titleSmall)
                 }
                 section(tracks, genre)
@@ -286,7 +291,7 @@ private fun TrackRow(track: Track, active: Boolean, playing: Boolean, liked: Boo
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Cover(track.uri, track.artwork, Modifier.size(44.dp))
         Column(Modifier.weight(1f)) {
-            Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (active) Mint else Ink)
+            Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (active) Accent else Ink)
             Text(track.artist.ifBlank { stringResource(R.string.unknown_artist) }, color = Muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         }
@@ -309,10 +314,10 @@ internal fun Cover(uri: String, artwork: String?, modifier: Modifier, animate: B
         value = withContext(Dispatchers.IO) { loadCover(resolver, uri, artwork) }
     }
     val hue = (uri.hashCode().toUInt() % 360u).toFloat()
-    Box(modifier.clip(RoundedCornerShape(9.dp)).background(Brush.linearGradient(listOf(
+    Box(modifier.clip(RoundedCornerShape((LocalAppearance.current.corner * .65f).dp)).background(Brush.linearGradient(listOf(
         Color.hsv(hue, .52f, .34f), Panel))), contentAlignment = Alignment.Center) {
         if (animate) {
-            Crossfade(image, animationSpec = tween(200), label = "Mini player cover") { CoverImage(it) }
+            Crossfade(image, animationSpec = tween(motionDuration(200, LocalAppearance.current.motion)), label = "Mini player cover") { CoverImage(it) }
         } else CoverImage(image)
     }
 }
@@ -327,6 +332,7 @@ private fun CoverImage(bitmap: Bitmap?) {
 @Composable
 private fun MiniPlayer(state: Transport, model: MusicViewModel, artworkMotion: Modifier, open: () -> Unit) {
     val position = playbackPosition(state, model)
+    val accent = Accent
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(CardShape).background(Panel)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val label = stringResource(R.string.now_playing)
@@ -346,7 +352,7 @@ private fun MiniPlayer(state: Transport, model: MusicViewModel, artworkMotion: M
         }
         Box(Modifier.fillMaxWidth().height(2.dp).drawBehind {
             val fraction = if (state.duration > 0) (position.value.toFloat() / state.duration).coerceIn(0f, 1f) else 0f
-            drawRect(Mint, size = DrawSize(size.width * fraction, size.height))
+            drawRect(accent, size = DrawSize(size.width * fraction, size.height))
         })
     }
 }
@@ -361,7 +367,7 @@ private fun BottomTabs(page: Int, select: (Int) -> Unit) {
                 .background(if (active) Panel else Background)
                 .testTag("nav-$target").selectable(active, role = Role.Tab) { select(target) }.padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(icon, color = if (active) Mint else Muted, fontSize = 19.sp, modifier = Modifier.clearAndSetSemantics {})
+                Text(icon, color = if (active) Accent else Muted, fontSize = 19.sp, modifier = Modifier.clearAndSetSemantics {})
                 Text(stringResource(target), color = if (active) Ink else Muted, fontSize = 10.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -373,7 +379,7 @@ private fun BottomTabs(page: Int, select: (Int) -> Unit) {
 private fun SearchBox(query: String, change: (String) -> Unit) {
     val label = stringResource(R.string.search)
     BasicTextField(query, change, singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink), cursorBrush = SolidColor(Mint),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink), cursorBrush = SolidColor(Accent),
         modifier = Modifier.fillMaxWidth().clip(CardShape).background(Panel).semantics { contentDescription = label },
         decorationBox = { field ->
             Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp),
@@ -396,7 +402,7 @@ private fun Categories(order: LibraryOrder, sort: (LibraryOrder) -> Unit) {
                 .selectable(active, role = Role.Tab) { sort(category) }.padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center) {
                 val label = if (category == LibraryOrder.TITLE) R.string.tracks else category.label()
-                Text(stringResource(label), color = if (active) Mint else Muted,
+                Text(stringResource(label), color = if (active) Accent else Muted,
                     style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -424,15 +430,16 @@ internal fun PlaybackToggle(state: Transport, model: MusicViewModel) {
     val feedback = playerHaptic()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale = animateFloatAsState(if (pressed) .84f else 1f, spring(dampingRatio = .58f),
-        label = "Playback button press")
+    val motion = LocalAppearance.current.motion
+    val scale = animateFloatAsState(if (pressed) 1f - .16f * motion else 1f,
+        if (motion == 0f) snap() else spring(dampingRatio = .58f), label = "Playback button press")
     val label = stringResource(if (playing) R.string.pause else R.string.play)
     IconButton(onClick = { feedback(); model.toggle() }, interactionSource = interaction,
         modifier = Modifier.semantics { contentDescription = label }) {
         Crossfade(playing, Modifier.graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value
-        }, animationSpec = tween(160), label = "Play pause icon") { showPause ->
+        }, animationSpec = tween(motionDuration(160, motion)), label = "Play pause icon") { showPause ->
             Icon(painterResource(if (showPause) R.drawable.ic_pause else R.drawable.ic_play),
                 contentDescription = null, modifier = Modifier.size(24.dp))
         }

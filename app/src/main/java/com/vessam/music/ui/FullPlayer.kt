@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vessam.music.appearance.PlayerStyle
+import com.vessam.music.appearance.motionDuration
 import androidx.media3.common.Player
 import com.vessam.music.MusicViewModel
 import com.vessam.music.R
@@ -62,7 +64,7 @@ private fun averageArtworkColor(bitmap: Bitmap): Color {
             weight += sampleWeight
         }
     }
-    return if (weight > 0) Color(red / weight, green / weight, blue / weight) else Mint
+    return if (weight > 0) Color(red / weight, green / weight, blue / weight) else Color(0xFF80FFE1)
 }
 
 @StringRes
@@ -85,28 +87,37 @@ internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewMod
             PlayerArtwork(readable.asImageBitmap(), averageArtworkColor(readable))
         }
     }
+    val appearance = LocalAppearance.current
+    val accent = Accent
+    val background = Background
+    val panel = Panel
+    val compact = appearance.playerStyle == PlayerStyle.COMPACT
     val tint = animateColorAsState(
-        art?.tint ?: Color.hsv((id.hashCode().toUInt() % 360u).toFloat(), .46f, .52f),
-        tween(300), label = "Artwork palette"
+        if (appearance.artworkColors) art?.tint ?: accent else accent,
+        tween(motionDuration(300, appearance.motion)), label = "Artwork palette"
     )
     val feedback = playerHaptic()
     Box(Modifier.fillMaxSize().testTag("full-player")) {
-        Crossfade(art?.image, Modifier.matchParentSize().blur(44.dp), tween(260), label = "Artwork backdrop") { image ->
-            if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .13f)
+        if (appearance.blur > 0 && appearance.artworkColors && appearance.glow > 0f) {
+            Crossfade(art?.image, Modifier.matchParentSize().blur(appearance.blur.dp),
+                tween(motionDuration(260, appearance.motion)), label = "Artwork backdrop") { image ->
+                if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                    alpha = appearance.glow * .28f)
+            }
         }
         Box(Modifier.matchParentSize().drawWithCache {
-            val gradient = Brush.radialGradient(listOf(tint.value.copy(alpha = .46f), Background),
+            val gradient = Brush.radialGradient(listOf(tint.value.copy(alpha = appearance.glow), background),
                 center = Offset(size.width / 2, size.height * .18f), radius = size.maxDimension * .78f)
             onDrawBehind { drawRect(gradient) }
         })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(artworkMotion.widthIn(max = 336.dp).fillMaxWidth(.9f).aspectRatio(1f).clip(CardShape)
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 14.dp)) {
+            Box(artworkMotion.widthIn(max = if (compact) 176.dp else 336.dp).fillMaxWidth(.9f).aspectRatio(1f).clip(CardShape)
                 .drawWithCache {
-                    val gradient = Brush.linearGradient(listOf(tint.value, Panel))
+                    val gradient = Brush.linearGradient(listOf(tint.value, panel))
                     onDrawBehind { drawRect(gradient) }
                 }) {
-                Crossfade(art?.image, Modifier.fillMaxSize(), tween(240), label = "Full player cover") { image ->
+                Crossfade(art?.image, Modifier.fillMaxSize(), tween(motionDuration(240, appearance.motion)), label = "Full player cover") { image ->
                     if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("♪", color = Ink, fontSize = 66.sp)
@@ -128,7 +139,7 @@ internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewMod
                     contentDescription = label
                     selected = favorite
                 }) {
-                    Text(if (favorite) "♥" else "♡", color = if (favorite) Mint else Ink, fontSize = 26.sp)
+                    Text(if (favorite) "♥" else "♡", color = if (favorite) Accent else Ink, fontSize = 26.sp)
                 }
             }
 

@@ -194,7 +194,7 @@ private fun VisualizerColor.label() = when (this) {
 }
 
 private fun VisualizerColor.tint() = when (this) {
-    VisualizerColor.MINT -> Mint
+    VisualizerColor.MINT -> Color(0xFF80FFE1)
     VisualizerColor.MAGENTA -> Color(0xFFFF80EA)
     VisualizerColor.BLUE -> Color(0xFF82ABFF)
     VisualizerColor.GOLD -> Color(0xFFFFCD76)

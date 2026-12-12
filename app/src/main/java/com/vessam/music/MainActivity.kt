@@ -5,6 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.net.toUri
 import androidx.core.content.edit
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vessam.music.appearance.contrast
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -37,6 +40,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            val theme by model.appearance.collectAsStateWithLifecycle()
+            val lightBackground = contrast(0, theme.active.background) >= contrast(0xFFFFFF, theme.active.background)
+            SideEffect {
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                bars.isAppearanceLightStatusBars = lightBackground
+                bars.isAppearanceLightNavigationBars = lightBackground
+            }
             LibraryScreen(model, hasAccess, needsSettings) {
                 if (needsSettings) {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))

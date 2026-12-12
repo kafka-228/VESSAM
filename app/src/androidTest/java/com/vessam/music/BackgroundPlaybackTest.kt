@@ -72,6 +72,16 @@ class BackgroundPlaybackTest {
             ui.waitUntil(15000) { runCatching { haptics.assertIsOff() }.isSuccess }
             haptics.performClick()
             ui.waitUntil(15000) { runCatching { haptics.assertIsOn() }.isSuccess }
+            ui.onNodeWithTag("open-appearance").performScrollTo().performClick()
+            val crimson = ui.onNodeWithTag("theme-CRIMSON")
+            crimson.performScrollTo().performClick()
+            ui.waitUntil(15000) { runCatching { crimson.assertIsSelected() }.isSuccess }
+            ui.activityRule.scenario.recreate()
+            ui.waitUntil(15000) { runCatching { crimson.assertIsSelected() }.isSuccess }
+            val original = ui.onNodeWithTag("theme-ORIGINAL")
+            original.performScrollTo().performClick()
+            ui.waitUntil(15000) { runCatching { original.assertIsSelected() }.isSuccess }
+            ui.onNodeWithTag("close-appearance").performScrollTo().performClick()
             ui.onNodeWithTag("nav-${R.string.library}").performClick()
             ui.waitUntil(15000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag(tag).performClick()

@@ -18,6 +18,14 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.vessam.music.library.*
+import com.vessam.music.appearance.Appearance
+import com.vessam.music.appearance.AppearanceCollection
+import com.vessam.music.appearance.AppearanceFile
+import com.vessam.music.appearance.AppearancePreferences
+import com.vessam.music.appearance.MAX_SAVED_THEMES
+import com.vessam.music.appearance.SavedAppearance
+import com.vessam.music.appearance.THEME_FILE_LIMIT
+import java.io.IOException
 import com.vessam.music.equalizer.EqualizerPreferences
 import com.vessam.music.equalizer.EqualizerPreset
 import com.vessam.music.equalizer.EqualizerSettings
@@ -48,6 +56,69 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = LocalLibrary(application)
     private val database = LibraryDatabase.get(application)
     private val preferences = application.libraryPreferences
+    private val appearancePreferences = AppearancePreferences(preferences)
+    val appearance = appearancePreferences.themes
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppearanceCollection())
+
+    fun editAppearance(change: (Appearance) -> Appearance) {
+        viewModelScope.launch { appearancePreferences.update { it.copy(active = change(it.active)) } }
+    }
+
+    fun saveAppearance(name: String) {
+        val label = name.trim().take(32)
+        if (label.isBlank()) return
+        viewModelScope.launch {
+            appearancePreferences.update { collection ->
+                val others = collection.saved.filterNot { it.name.equals(label, ignoreCase = true) }
+                if (others.size >= MAX_SAVED_THEMES) collection
+                else collection.copy(saved = others + SavedAppearance(label, collection.active))
+            }
+        }
+    }
+
+    fun deleteAppearance(name: String) {
+        viewModelScope.launch {
+            appearancePreferences.update { collection -> collection.copy(saved = collection.saved.filterNot { it.name == name }) }
+        }
+    }
+
+    fun importAppearance(uri: Uri, complete: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val theme = withContext(Dispatchers.IO) {
+                try {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = ByteArray(THEME_FILE_LIMIT + 1)
+                        var size = 0
+                        while (size < bytes.size) {
+                            val count = input.read(bytes, size, bytes.size - size)
+                            if (count <= 0) break
+                            size += count
+                        }
+                        if (size <= THEME_FILE_LIMIT) AppearanceFile.decode(String(bytes, 0, size, Charsets.UTF_8))
+                        else null
+                    }
+                } catch (_: IOException) { null } catch (_: SecurityException) { null }
+            }
+            if (theme != null) appearancePreferences.update { it.copy(active = theme) }
+            complete(theme != null)
+        }
+    }
+
+    fun exportAppearance(uri: Uri, complete: (Boolean) -> Unit) {
+        val active = appearance.value.active
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use {
+                        it.write(AppearanceFile.encode(active).toByteArray(Charsets.UTF_8))
+                        true
+                    } ?: false
+                } catch (_: IOException) { false } catch (_: SecurityException) { false }
+            }
+            complete(saved)
+        }
+    }
+
     private val visualMode = stringPreferencesKey("visualizer_mode")
     private val visualColor = stringPreferencesKey("visualizer_color")
     private val sensitivity = floatPreferencesKey("visualizer_sensitivity")

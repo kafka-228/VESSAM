@@ -116,7 +116,7 @@ private fun EqualizerBand(frequency: Int, level: Int, range: IntRange, set: (Int
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelLarge)
             Text(stringResource(R.string.eq_db, String.format(locale, "%+.1f", shown / 100.0)),
-                color = Mint, style = MaterialTheme.typography.labelLarge)
+                color = Accent, style = MaterialTheme.typography.labelLarge)
         }
         Slider(shown, { preview = it }, valueRange = range.first.toFloat()..range.last.toFloat(),
             onValueChangeFinished = { preview?.let { set(it.roundToInt()) }; preview = null },
