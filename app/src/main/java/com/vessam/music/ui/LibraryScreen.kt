@@ -176,16 +176,18 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                                 if (granted) HomePage(model, playback.connected) { page = R.string.library }
                                                 else Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
                                             } else if (tab == R.string.settings) {
-                                                Text(stringResource(R.string.library_preferences), color = Muted)
-                                                Categories(order, model::sort)
-                                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(stringResource(R.string.player_haptics), Modifier.weight(1f))
-                                                    Switch(haptics, model::setHaptics, Modifier.testTag("settings-haptics").semantics {
-                                                        contentDescription = hapticsLabel
-                                                    })
-                                                }
-                                                TextButton({ appearanceOpen = true }, Modifier.testTag("open-appearance")) {
-                                                    Text(stringResource(R.string.theme_editor))
+                                                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                                                    Text(stringResource(R.string.library_preferences), color = Muted)
+                                                    Categories(order, model::sort)
+                                                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(stringResource(R.string.player_haptics), Modifier.weight(1f))
+                                                        Switch(haptics, model::setHaptics, Modifier.testTag("settings-haptics").semantics {
+                                                            contentDescription = hapticsLabel
+                                                        })
+                                                    }
+                                                    TextButton({ appearanceOpen = true }, Modifier.testTag("open-appearance")) {
+                                                        Text(stringResource(R.string.theme_editor))
+                                                    }
                                                 }
                                             } else if (tab == R.string.playlists) PlaylistsPage(model, playback.connected)
                                             else if (!granted) {

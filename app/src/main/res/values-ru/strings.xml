@@ -113,7 +113,7 @@
     <string name="theme_exported">Тема экспортирована.</string>
     <string name="theme_export_error">Не удалось записать файл темы.</string>
     <string name="theme_name">Название темы</string>
-    <string name="theme_limit">До %1$d сохранённых тем</string>
+    <string name="theme_limit">Лимит сохранённых тем · %1$d</string>
     <string name="theme_apply">Применить</string>
     <string name="theme_dimension">%1$s · %2$d dp</string>
 </resources>

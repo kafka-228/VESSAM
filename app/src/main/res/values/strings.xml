@@ -113,7 +113,7 @@
     <string name="theme_exported">Theme exported.</string>
     <string name="theme_export_error">Could not write the theme file.</string>
     <string name="theme_name">Theme name</string>
-    <string name="theme_limit">Up to %1$d saved themes</string>
+    <string name="theme_limit">Saved theme limit · %1$d</string>
     <string name="theme_apply">Apply</string>
     <string name="theme_dimension">%1$s · %2$d dp</string>
 </resources>
