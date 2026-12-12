@@ -57,6 +57,7 @@ private fun LibraryOrder.label() = when (this) {
     LibraryOrder.ARTIST -> R.string.artist
     LibraryOrder.ALBUM -> R.string.album
     LibraryOrder.FOLDER -> R.string.folder
+    LibraryOrder.GENRE -> R.string.genre
 }
 
 @Composable
@@ -116,10 +117,21 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                 else -> R.string.empty
                             }), color = Muted)
                             else -> LazyColumn {
-                                items(catalog.tracks, key = { it.uri }) { track ->
-                                    TrackRow(track, playback.id == track.uri, track.uri in liked, playback.connected,
-                                        { model.play(track, catalog.tracks) }, { model.favorite(track.uri) },
-                                        { add = track }, { model.enqueue(track) })
+                                fun section(tracks: List<Track>, group: String?) {
+                                    items(tracks, key = { "${group.orEmpty()}:${it.uri}" }) { track ->
+                                        TrackRow(track, playback.id == track.uri, track.uri in liked, playback.connected,
+                                            { model.play(track, tracks) }, { model.favorite(track.uri) },
+                                            { add = track }, { model.enqueue(track) })
+                                    }
+                                }
+                                if (catalog.genres.isEmpty()) section(catalog.tracks, null)
+                                else for ((genre, tracks) in catalog.genres) {
+                                    item(key = "header:$genre") {
+                                        Text(genre.ifEmpty { stringResource(R.string.unknown_genre) },
+                                            Modifier.padding(vertical = 10.dp), color = Mint,
+                                            style = MaterialTheme.typography.titleSmall)
+                                    }
+                                    section(tracks, genre)
                                 }
                             }
                         }

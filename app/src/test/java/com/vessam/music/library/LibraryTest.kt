@@ -25,4 +25,16 @@ class LibraryTest {
         assertEquals(listOf(first, second), visibleTracks(tracks, "", LibraryOrder.ALBUM, emptySet(), false))
         assertEquals(listOf(first, second), visibleTracks(tracks, "", LibraryOrder.FOLDER, emptySet(), false))
     }
+
+    @Test fun genreSectionsMergeCaseAndKeepUntaggedTracksLast() {
+        val night = first.copy(genres = listOf(" Rock ", "rock", "Ambient"))
+        val air = second.copy(genres = listOf("ROCK"))
+        val untagged = first.copy(uri = "other", genres = listOf("  "))
+        val sorted = visibleTracks(listOf(night, air, untagged), "", LibraryOrder.GENRE, emptySet(), false)
+        val groups = groupByGenre(sorted)
+        assertEquals(listOf("ambient", "rock", ""), groups.keys.map { it.lowercase() })
+        assertEquals(listOf(air, night), groups.values.elementAt(1))
+        assertEquals(listOf(untagged), groups[""])
+        assertEquals(listOf(night), visibleTracks(sorted, "AMBIENT", LibraryOrder.GENRE, setOf(night.uri), true))
+    }
 }

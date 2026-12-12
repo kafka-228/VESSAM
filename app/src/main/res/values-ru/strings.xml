@@ -52,4 +52,6 @@
     <string name="repeat_all">Повтор очереди</string>
     <string name="repeat_one">Повтор трека</string>
     <string name="list_actions">Действия с плейлистом</string>
+    <string name="genre">Жанр</string>
+    <string name="unknown_genre">Без жанра</string>
 </resources>

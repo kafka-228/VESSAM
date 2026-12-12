@@ -23,7 +23,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class Catalog(val tracks: List<Track> = emptyList(), val loading: Boolean = true, val failed: Boolean = false)
+data class Catalog(val tracks: List<Track> = emptyList(), val loading: Boolean = true, val failed: Boolean = false,
+                   val genres: Map<String, List<Track>> = emptyMap())
 data class Transport(
     val connected: Boolean = false, val failed: Boolean = false, val trackFailed: Boolean = false,
     val id: String? = null, val title: String = "", val artist: String = "",
@@ -55,7 +56,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Catalog())
 
     val library = combine(catalog, query, order, favorites, favoritesOnly) { state, text, sort, liked, only ->
-        withContext(Dispatchers.Default) { state.copy(tracks = visibleTracks(state.tracks, text, sort, liked, only)) }
+        withContext(Dispatchers.Default) {
+            val tracks = visibleTracks(state.tracks, text, sort, liked, only)
+            state.copy(tracks = tracks, genres = if (sort == LibraryOrder.GENRE) groupByGenre(tracks) else emptyMap())
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Catalog())
 
     fun permission(granted: Boolean) { access.value = granted }

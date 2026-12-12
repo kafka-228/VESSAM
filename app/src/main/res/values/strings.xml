@@ -52,4 +52,6 @@
     <string name="repeat_all">Repeat all</string>
     <string name="repeat_one">Repeat one</string>
     <string name="list_actions">Playlist actions</string>
+    <string name="genre">Genre</string>
+    <string name="unknown_genre">Untagged</string>
 </resources>
