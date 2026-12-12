@@ -54,4 +54,11 @@
     <string name="list_actions">Действия с плейлистом</string>
     <string name="genre">Жанр</string>
     <string name="unknown_genre">Без жанра</string>
+    <string name="home">Главная</string>
+    <string name="now_playing">Сейчас играет</string>
+    <string name="open_library">Открыть медиатеку</string>
+    <string name="library_preferences">Категории медиатеки</string>
+    <string name="tracks">Треки</string>
+    <string name="unknown_category">Не указано</string>
+    <string name="current_track">Текущая композиция</string>
 </resources>

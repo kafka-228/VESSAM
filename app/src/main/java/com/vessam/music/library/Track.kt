@@ -43,3 +43,11 @@ fun groupByGenre(tracks: List<Track>): Map<String, List<Track>> {
     }
     return groups.toMutableMap().apply { if (untagged.isNotEmpty()) put("", untagged) }
 }
+
+fun libraryGroups(tracks: List<Track>, category: LibraryOrder): Map<String, List<Track>> = when (category) {
+    LibraryOrder.TITLE -> emptyMap()
+    LibraryOrder.GENRE -> groupByGenre(tracks)
+    LibraryOrder.ARTIST -> tracks.groupBy { it.artist }
+    LibraryOrder.ALBUM -> tracks.groupBy { it.album }
+    LibraryOrder.FOLDER -> tracks.groupBy { it.folder }
+}

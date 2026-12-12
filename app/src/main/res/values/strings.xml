@@ -54,4 +54,11 @@
     <string name="list_actions">Playlist actions</string>
     <string name="genre">Genre</string>
     <string name="unknown_genre">Untagged</string>
+    <string name="home">Home</string>
+    <string name="now_playing">Now playing</string>
+    <string name="open_library">Open library</string>
+    <string name="library_preferences">Library categories</string>
+    <string name="tracks">Tracks</string>
+    <string name="unknown_category">Unknown</string>
+    <string name="current_track">Current track</string>
 </resources>

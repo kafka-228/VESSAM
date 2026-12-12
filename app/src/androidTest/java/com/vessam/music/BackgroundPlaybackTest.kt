@@ -53,6 +53,7 @@ class BackgroundPlaybackTest {
             val id = android.content.ContentUris.parseId(uri)
             val volume = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             val tag = "track:" + android.content.ContentUris.withAppendedId(volume, id)
+            ui.onNodeWithTag("nav-${R.string.library}").performClick()
             ui.waitUntil(15000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag(tag).performClick()
             ui.waitUntil(15000) {
@@ -60,6 +61,10 @@ class BackgroundPlaybackTest {
                 instrumentation.runOnMainSync { started = remote.isPlaying && remote.duration == WAV_DURATION_MS }
                 started
             }
+            ui.onNodeWithTag("open-player").performClick()
+            ui.onNodeWithTag("player-queue").performClick()
+            ui.onNodeWithTag("queue-page").assertExists()
+            ui.onNodeWithTag("close-player").performClick()
             ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             var before = 0L
             instrumentation.runOnMainSync { before = remote.currentPosition }

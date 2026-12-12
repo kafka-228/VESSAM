@@ -24,13 +24,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class Catalog(val tracks: List<Track> = emptyList(), val loading: Boolean = true, val failed: Boolean = false,
-                   val genres: Map<String, List<Track>> = emptyMap())
+                   val groups: Map<String, List<Track>> = emptyMap())
 data class Transport(
     val connected: Boolean = false, val failed: Boolean = false, val trackFailed: Boolean = false,
     val id: String? = null, val title: String = "", val artist: String = "",
     val playing: Boolean = false, val previous: Boolean = false, val next: Boolean = false,
     val currentIndex: Int = -1, val repeat: Int = Player.REPEAT_MODE_OFF, val shuffle: Boolean = false,
-    val duration: Long = 0
+    val artwork: String? = null, val duration: Long = 0
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -58,7 +58,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val library = combine(catalog, query, order, favorites, favoritesOnly) { state, text, sort, liked, only ->
         withContext(Dispatchers.Default) {
             val tracks = visibleTracks(state.tracks, text, sort, liked, only)
-            state.copy(tracks = tracks, genres = if (sort == LibraryOrder.GENRE) groupByGenre(tracks) else emptyMap())
+            state.copy(tracks = tracks, groups = libraryGroups(tracks, sort))
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Catalog())
 
@@ -135,6 +135,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             artist = player.mediaMetadata.artist?.toString().orEmpty(), playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
             previous = player.hasPreviousMediaItem(), next = player.hasNextMediaItem(),
             currentIndex = player.currentMediaItemIndex, repeat = player.repeatMode, shuffle = player.shuffleModeEnabled,
+            artwork = player.mediaMetadata.artworkUri?.toString(),
             duration = player.duration.coerceAtLeast(0)
         )
     }
