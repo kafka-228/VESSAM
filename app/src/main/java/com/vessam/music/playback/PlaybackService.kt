@@ -3,6 +3,12 @@ package com.vessam.music.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.Context
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import android.database.sqlite.SQLiteException
 import android.util.Log
 import com.vessam.music.library.LibraryDatabase
@@ -35,6 +41,7 @@ class PlaybackService : MediaSessionService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var bookmark: PlaybackBookmark
+    private lateinit var sleepTimer: SleepTimer
     private var periodicSave: Job? = null
     private val starts = PlaybackStarts()
     private val headroom = PcmHeadroom(playbackCapture)
@@ -66,7 +73,10 @@ class PlaybackService : MediaSessionService() {
                     }
                 }
             }
-            if (player.mediaItemCount == 0 && events.contains(Player.EVENT_TIMELINE_CHANGED)) bookmark.clear()
+            if (player.mediaItemCount == 0 && events.contains(Player.EVENT_TIMELINE_CHANGED)) {
+                sleepTimer.cancel()
+                bookmark.clear()
+            }
             else if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_POSITION_DISCONTINUITY,
                     Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
                     Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) bookmark.save(player)
@@ -90,19 +100,54 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         bookmark = PlaybackBookmark(this)
+        sleepTimer = SleepTimer(scope, SystemClock::elapsedRealtime, SleepTimerStatus::publish, player::pause)
         player.addListener(listener)
         equalizer.attach(player.audioSessionId)
         scope.launch { EqualizerPreferences(libraryPreferences).settings.collect(equalizer::update) }
         scope.launch { bookmark.restore(player) }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+        session = MediaSession.Builder(this, player).setCallback(sessionCallback).setSessionActivity(open).build()
+    }
+
+    private fun isAppController(controller: MediaSession.ControllerInfo) =
+        controller.uid == applicationInfo.uid && controller.packageName == packageName
+
+    private val sessionCallback = object : MediaSession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (!isAppController(controller)) return super.onConnect(session, controller)
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(SleepTimerCommand.command).build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands).build()
+        }
+
+        override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo,
+                                     customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+            if (customCommand != SleepTimerCommand.command) return super.onCustomCommand(session, controller, customCommand, args)
+            val seconds = SleepTimerCommand.seconds(args)
+            val result = when {
+                !isAppController(controller) -> SessionResult.RESULT_ERROR_PERMISSION_DENIED
+                seconds !in 0..MAX_SLEEP_SECONDS -> SessionResult.RESULT_ERROR_BAD_VALUE
+                seconds == 0 -> {
+                    sleepTimer.cancel()
+                    SessionResult.RESULT_SUCCESS
+                }
+                session.player.mediaItemCount == 0 -> SessionResult.RESULT_ERROR_INVALID_STATE
+                else -> {
+                    sleepTimer.schedule(seconds)
+                    SessionResult.RESULT_SUCCESS
+                }
+            }
+            return Futures.immediateFuture(SessionResult(result))
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         session.takeIf { controllerInfo.packageName == packageName || controllerInfo.isTrusted }
 
     override fun onDestroy() {
+        sleepTimer.cancel()
         scope.cancel()
         bookmark.save(session.player)
         session.player.removeListener(listener)

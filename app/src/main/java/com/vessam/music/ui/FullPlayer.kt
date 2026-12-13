@@ -158,6 +158,7 @@ internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewMod
                 FilterChip(state.repeat != Player.REPEAT_MODE_OFF, { feedback(); model.repeatMode() },
                     { Text(stringResource(repeatLabel(state.repeat))) }, modifier = Modifier.testTag("player-repeat"))
             }
+            SleepTimerControl(model)
         }
     }
 }

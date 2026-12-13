@@ -116,4 +116,13 @@
     <string name="theme_limit">Saved theme limit · %1$d</string>
     <string name="theme_apply">Apply</string>
     <string name="theme_dimension">%1$s · %2$d dp</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_remaining">Sleep timer · %1$s</string>
+    <string name="sleep_minutes_short">%1$d min</string>
+    <string name="sleep_minutes">Minutes</string>
+    <string name="sleep_minutes_range">Range · 1–%1$d min</string>
+    <string name="sleep_start">Start</string>
+    <string name="sleep_restart">Restart</string>
+    <string name="sleep_disable">Turn off timer</string>
+    <string name="sleep_update_error">Could not update the sleep timer.</string>
 </resources>

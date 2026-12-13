@@ -27,6 +27,10 @@ import androidx.media3.common.Player
 import com.vessam.music.library.Track
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.ListenableFuture
+import com.vessam.music.playback.SleepTimerCommand
+import com.vessam.music.playback.SleepTimerStatus
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import com.vessam.music.playback.PlaybackService
@@ -137,6 +141,17 @@ class BackgroundPlaybackTest {
             }
             ui.onNodeWithTag("player-seek").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(.25f) }
             awaitController(remote, "Seeking from the full player must advance the track") { it.currentPosition in 29_000..45_000 }
+            val sleep = ui.onNodeWithTag("open-sleep-timer")
+            sleep.performScrollTo().performClick()
+            ui.onNodeWithTag("start-sleep-timer").performClick()
+            ui.waitUntil(15000) {
+                SleepTimerStatus.deadline.value != null &&
+                    ui.onAllNodesWithTag("start-sleep-timer").fetchSemanticsNodes().isEmpty()
+            }
+            sleep.performScrollTo().performClick()
+            ui.onNodeWithTag("sleep-timer-active").assertExists()
+            ui.onNodeWithTag("cancel-sleep-timer").performClick()
+            ui.waitUntil(15000) { SleepTimerStatus.deadline.value == null }
             ui.onNodeWithTag("player-queue").performClick()
             ui.onNodeWithTag("queue-page").assertExists()
             ui.onNodeWithTag("player-queue").performScrollTo().performClick()
@@ -169,6 +184,22 @@ class BackgroundPlaybackTest {
             awaitController(remote, "Queue edits and mode changes must reach the service") {
                 it.mediaItemCount == originalCount && it.getMediaItemAt(0).mediaMetadata.title == "Second entry" &&
                     it.shuffleModeEnabled && it.repeatMode == Player.REPEAT_MODE_ALL
+            }
+            instrumentation.runOnMainSync { remote.play() }
+            awaitController(remote, "Playback must restart for the sleep timer test") { it.isPlaying }
+            lateinit var result: ListenableFuture<SessionResult>
+            var timerStartPosition = 0L
+            instrumentation.runOnMainSync {
+                timerStartPosition = remote.currentPosition
+                result = remote.sendCustomCommand(SleepTimerCommand.command, SleepTimerCommand.arguments(3))
+            }
+            assertTrue(result.get(15, TimeUnit.SECONDS).resultCode == SessionResult.RESULT_SUCCESS)
+            awaitController(remote, "The service timer must pause audio with the Activity stopped") {
+                !it.playWhenReady && SleepTimerStatus.deadline.value == null
+            }
+            instrumentation.runOnMainSync {
+                assertTrue("The sleep timer must retain the playback position",
+                    remote.currentPosition > timerStartPosition + 500)
             }
         } finally {
             instrumentation.runOnMainSync {

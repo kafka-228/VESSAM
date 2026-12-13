@@ -16,6 +16,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.ListenableFuture
 import com.vessam.music.library.*
 import com.vessam.music.appearance.Appearance
@@ -32,6 +33,8 @@ import com.vessam.music.equalizer.EqualizerSettings
 import com.vessam.music.equalizer.EqualizerStatus
 import com.vessam.music.equalizer.bandLevels
 import com.vessam.music.playback.PlaybackService
+import com.vessam.music.playback.SleepTimerCommand
+import com.vessam.music.playback.SleepTimerStatus
 import com.vessam.music.visualizer.VisualizerColor
 import com.vessam.music.visualizer.VisualizerMode
 import com.vessam.music.visualizer.VisualizerSettings
@@ -362,6 +365,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (player.playerError != null) { player.prepare(); player.play(); return }
         if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play(); return }
         if (player.playWhenReady) player.pause() else player.play()
+    }
+
+    val sleepDeadline = SleepTimerStatus.deadline
+
+    fun setSleepTimer(seconds: Int, complete: (Boolean) -> Unit) {
+        val player = controller
+        if (player == null) {
+            complete(false)
+            return
+        }
+        val result = player.sendCustomCommand(SleepTimerCommand.command, SleepTimerCommand.arguments(seconds))
+        result.addListener({
+            complete(runCatching { result.get().resultCode == SessionResult.RESULT_SUCCESS }.getOrDefault(false))
+        }, ContextCompat.getMainExecutor(getApplication<Application>()))
     }
 
     fun previous() { controller?.seekToPreviousMediaItem() }
