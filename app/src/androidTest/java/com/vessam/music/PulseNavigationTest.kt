@@ -1,0 +1,57 @@
+package com.vessam.music
+
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import com.vessam.music.appearance.Appearance
+import com.vessam.music.ui.PulseNavigation
+import com.vessam.music.ui.VessamTheme
+import org.junit.Rule
+import org.junit.Test
+
+class PulseNavigationTest {
+    @get:Rule val ui = createComposeRule()
+
+    @Test fun tabsKeepTheirActionsAndNamesWithLargeTextAndNarrowWidth() {
+        val width = mutableIntStateOf(480)
+        val fontScale = mutableFloatStateOf(1f)
+        val page = mutableIntStateOf(R.string.home)
+        val settings = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.nav_settings)
+        ui.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale.floatValue)) {
+                VessamTheme(Appearance()) {
+                    PulseNavigation(page.intValue, { page.intValue = it }, Modifier.requiredWidth(width.intValue.dp))
+                }
+            }
+        }
+
+        val settingsTab = ui.onNodeWithTag("nav-${R.string.settings}")
+        settingsTab.assertTextEquals(settings).assertHeightIsAtLeast(48.dp)
+        ui.runOnIdle {
+            width.intValue = 320
+            fontScale.floatValue = 2f
+        }
+        for (destination in listOf(R.string.home, R.string.library, R.string.playlists, R.string.settings)) {
+            ui.onNodeWithTag("nav-$destination").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).assertHasClickAction()
+        }
+        settingsTab.assertContentDescriptionEquals(settings)
+        settingsTab.performSemanticsAction(SemanticsActions.OnClick) { it() }
+        settingsTab.assertIsSelected()
+    }
+}

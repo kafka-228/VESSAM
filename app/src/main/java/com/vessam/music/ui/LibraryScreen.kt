@@ -10,19 +10,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -180,12 +175,17 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                     FullPlayer(playback, playback.id in liked, model, playerOpen, art, header)
                                 }
                             } else {
-                                AnimatedContent(page, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
-                                    transitionSpec = { fadeIn(tween(motionDuration(180, motion))) togetherWith fadeOut(tween(motionDuration(110, motion))) },
+                                AnimatedContent(page, Modifier.weight(1f).fillMaxWidth().padding(horizontal = Pulse.space),
+                                    transitionSpec = { fadeIn(tween(motionDuration(Pulse.PageMotionMs, motion))) togetherWith
+                                        fadeOut(tween(motionDuration(Pulse.FastMotionMs, motion))) },
                                     label = "Library pages") { tab ->
                                     pageState.SaveableStateProvider(tab) {
                                         Column(Modifier.fillMaxSize()) {
-                                            PageTitle(if (tab == R.string.settings && appearanceOpen) R.string.theme_editor else tab)
+                                            PageTitle(when {
+                                                tab == R.string.settings && appearanceOpen -> R.string.theme_editor
+                                                tab == R.string.settings -> R.string.nav_settings
+                                                else -> tab
+                                            })
                                             if (tab == R.string.settings && appearanceOpen) {
                                                 AppearancePage(model, collection) { appearanceOpen = false }
                                             } else if (tab == R.string.statistics) {
@@ -223,7 +223,9 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                     feedback()
                                     playerOpen = true
                                 }
-                                BottomTabs(if (page == R.string.statistics) R.string.home else page) { if (page != it) { feedback(); appearanceOpen = false; page = it } }
+                                PulseNavigation(if (page == R.string.statistics) R.string.home else page, select = {
+                                    if (page != it) { feedback(); appearanceOpen = false; page = it }
+                                })
                             }
                         }
                     }
@@ -280,16 +282,10 @@ private fun TracksTab(model: MusicViewModel, playback: Transport, add: (Track) -
 }
 
 @Composable
-internal fun PageTitle(title: Int) {
-    Text(stringResource(title), color = Ink, style = MaterialTheme.typography.headlineMedium,
-        modifier = Modifier.padding(vertical = 12.dp).testTag("page-title"))
-}
-
-@Composable
 private fun Notice(@StringRes message: Int, @StringRes action: Int, click: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(message), color = Muted)
-        Button(click) { Text(stringResource(action)) }
+        PulseButton(stringResource(action), click)
     }
 }
 
@@ -380,24 +376,6 @@ private fun MiniPlayer(state: Transport, model: MusicViewModel, artworkMotion: M
 }
 
 @Composable
-private fun BottomTabs(page: Int, select: (Int) -> Unit) {
-    val tabs = listOf(R.string.home to "⌂", R.string.library to "♫", R.string.playlists to "≡", R.string.settings to "⚙")
-    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp, vertical = 4.dp)) {
-        for ((target, icon) in tabs) {
-            val active = page == target
-            Column(Modifier.weight(1f).heightIn(min = 52.dp).clip(CardShape)
-                .background(if (active) Panel else Background)
-                .testTag("nav-$target").selectable(active, role = Role.Tab) { select(target) }.padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(icon, color = if (active) Accent else Muted, fontSize = 19.sp, modifier = Modifier.clearAndSetSemantics {})
-                Text(stringResource(target), color = if (active) Ink else Muted, fontSize = 10.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
 private fun SearchBox(query: String, change: (String) -> Unit) {
     val label = stringResource(R.string.search)
     BasicTextField(query, change, singleLine = true,
@@ -450,28 +428,19 @@ internal fun playbackPosition(state: Transport, model: MusicViewModel, intervalM
 internal fun PlaybackToggle(state: Transport, model: MusicViewModel) {
     val playing = state.playing && !state.trackFailed
     val feedback = playerHaptic()
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val motion = LocalAppearance.current.motion
-    val scale = animateFloatAsState(if (pressed) 1f - .16f * motion else 1f,
-        if (motion == 0f) snap() else spring(dampingRatio = .58f), label = "Playback button press")
     val label = stringResource(if (playing) R.string.pause else R.string.play)
-    IconButton(onClick = { feedback(); model.toggle() }, interactionSource = interaction,
-        modifier = Modifier.semantics { contentDescription = label }) {
-        Crossfade(playing, Modifier.graphicsLayer {
-            scaleX = scale.value
-            scaleY = scale.value
-        }, animationSpec = tween(motionDuration(160, motion)), label = "Play pause icon") { showPause ->
-            Icon(painterResource(if (showPause) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = null, modifier = Modifier.size(24.dp))
+    PulseIconButton(label, onClick = { feedback(); model.toggle() }) {
+        Crossfade(playing, animationSpec = tween(motionDuration(Pulse.FastMotionMs, motion)), label = "Play pause icon") { showPause ->
+            PulseIcon(if (showPause) R.drawable.ic_pause else R.drawable.ic_play)
         }
     }
 }
 
 @Composable
-internal fun MediaButton(icon: Int, label: Int, enabled: Boolean, click: () -> Unit) {
+internal fun MediaButton(@DrawableRes icon: Int, @StringRes label: Int, enabled: Boolean, click: () -> Unit) {
     val feedback = playerHaptic()
-    IconButton({ feedback(); click() }, enabled = enabled) {
-        Icon(painterResource(icon), stringResource(label), modifier = Modifier.size(24.dp))
+    PulseIconButton(stringResource(label), onClick = { feedback(); click() }, enabled = enabled) {
+        PulseIcon(icon)
     }
 }
