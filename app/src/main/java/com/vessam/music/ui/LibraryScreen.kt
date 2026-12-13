@@ -182,7 +182,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                     pageState.SaveableStateProvider(tab) {
                                         Column(Modifier.fillMaxSize()) {
                                             if (tab == R.string.home) HomeHeading { page = R.string.statistics }
-                                            else PageTitle(when {
+                                            else if (tab != R.string.playlists) PageTitle(when {
                                                 tab == R.string.settings && appearanceOpen -> R.string.theme_editor
                                                 tab == R.string.settings -> R.string.nav_settings
                                                 else -> tab
