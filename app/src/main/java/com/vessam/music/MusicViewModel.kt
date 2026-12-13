@@ -19,6 +19,7 @@ import androidx.media3.session.SessionToken
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.ListenableFuture
 import com.vessam.music.library.*
+import com.vessam.music.lyrics.LocalLyrics
 import com.vessam.music.appearance.Appearance
 import com.vessam.music.appearance.AppearanceCollection
 import com.vessam.music.appearance.AppearanceFile
@@ -61,6 +62,22 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = LocalLibrary(application)
     private val database = LibraryDatabase.get(application)
     private val preferences = application.libraryPreferences
+    internal val lyrics = LocalLyrics(application, preferences)
+
+    internal fun importLyrics(id: String, uri: Uri, folder: Boolean, complete: (Boolean) -> Unit) {
+        viewModelScope.launch { complete(if (folder) lyrics.linkFolder(id, uri) else lyrics.import(id, uri)) }
+    }
+
+    internal fun adjustLyrics(id: String, changeMs: Int) {
+        viewModelScope.launch { lyrics.adjustDelay(id, changeMs) }
+    }
+
+    internal fun seekLyric(id: String, timeMs: Long) {
+        val player = controller?.takeIf { it.currentMediaItem?.mediaId == id } ?: return
+        val duration = player.duration
+        if (player.isCurrentMediaItemSeekable && duration > 0) player.seekTo(timeMs.coerceIn(0, duration))
+    }
+
     private val appearancePreferences = AppearancePreferences(preferences)
     val appearance = appearancePreferences.themes
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppearanceCollection())

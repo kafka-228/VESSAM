@@ -129,4 +129,13 @@
     <string name="crossfade_active">Кроссфейд · %1$d с</string>
     <string name="crossfade_seconds">Перекрытие · %1$d с</string>
     <string name="crossfade_off">Выключен · Штатные переходы Media3</string>
+    <string name="lyrics">Текст песни</string>
+    <string name="lyrics_import">Импорт</string>
+    <string name="lyrics_folder">Папка</string>
+    <string name="lyrics_error">Не удалось открыть файл текста или папку.</string>
+    <string name="lyrics_loading">Загрузка текста…</string>
+    <string name="lyrics_empty">Выберите папку трека для поиска одноимённого .lrc или .txt либо импортируйте файл текста.</string>
+    <string name="lyrics_delay">Сдвиг %1$+d мс</string>
+    <string name="lyrics_earlier">Раньше</string>
+    <string name="lyrics_later">Позже</string>
 </resources>

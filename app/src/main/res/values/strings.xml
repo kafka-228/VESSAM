@@ -129,4 +129,13 @@
     <string name="crossfade_active">Crossfade · %1$d s</string>
     <string name="crossfade_seconds">Overlap · %1$d s</string>
     <string name="crossfade_off">Off · Standard Media3 transitions</string>
+    <string name="lyrics">Lyrics</string>
+    <string name="lyrics_import">Import</string>
+    <string name="lyrics_folder">Folder</string>
+    <string name="lyrics_error">Could not open the lyrics file or folder.</string>
+    <string name="lyrics_loading">Loading lyrics…</string>
+    <string name="lyrics_empty">Select the track’s folder to find a matching .lrc or .txt file, or import a lyrics file.</string>
+    <string name="lyrics_delay">Sync %1$+d ms</string>
+    <string name="lyrics_earlier">Earlier</string>
+    <string name="lyrics_later">Later</string>
 </resources>

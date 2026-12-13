@@ -94,9 +94,11 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
     var queueOpen by rememberSaveable { mutableStateOf(false) }
     var equalizerOpen by rememberSaveable { mutableStateOf(false) }
     var visualizerOpen by rememberSaveable { mutableStateOf(false) }
+    var lyricsOpen by rememberSaveable { mutableStateOf(false) }
     var add by remember { mutableStateOf<Track?>(null) }
     BackHandler(enabled = playerOpen || page != R.string.home || appearanceOpen) {
         when {
+            playerOpen && lyricsOpen -> lyricsOpen = false
             playerOpen && visualizerOpen -> visualizerOpen = false
             playerOpen && equalizerOpen -> equalizerOpen = false
             playerOpen && queueOpen -> queueOpen = false
@@ -111,6 +113,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
             queueOpen = false
             equalizerOpen = false
             visualizerOpen = false
+            lyricsOpen = false
         }
     }
     VessamTheme(collection.active) {
@@ -132,7 +135,9 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                         val art = if (motion > 0) Modifier.sharedBounds(rememberSharedContentState("player-artwork"), this,
                             boundsTransform = { _, _ -> tween(motionDuration(330, motion)) }) else Modifier
                         Column(Modifier.fillMaxSize()) {
-                            if (expanded && visualizerOpen) {
+                            if (expanded && lyricsOpen) {
+                                LyricsPage(model, playback) { feedback(); lyricsOpen = false }
+                            } else if (expanded && visualizerOpen) {
                                 VisualizerPage(model, playback.playing) { feedback(); visualizerOpen = false }
                             } else if (expanded) {
                                 Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -154,6 +159,9 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                             }
                                             TextButton({ feedback(); visualizerOpen = true }, Modifier.testTag("open-visualizer")) {
                                                 Text(stringResource(R.string.visualizer))
+                                            }
+                                            TextButton({ feedback(); lyricsOpen = true }, Modifier.testTag("open-lyrics")) {
+                                                Text(stringResource(R.string.lyrics))
                                             }
                                         }
                                     }
@@ -260,7 +268,7 @@ private fun TracksTab(model: MusicViewModel, playback: Transport, add: (Track) -
 }
 
 @Composable
-private fun PageTitle(title: Int) {
+internal fun PageTitle(title: Int) {
     Text(stringResource(title), color = Ink, style = MaterialTheme.typography.headlineMedium,
         modifier = Modifier.padding(vertical = 12.dp).testTag("page-title"))
 }
@@ -412,14 +420,14 @@ private fun Categories(order: LibraryOrder, sort: (LibraryOrder) -> Unit) {
 }
 
 @Composable
-internal fun playbackPosition(state: Transport, model: MusicViewModel): State<Long> {
+internal fun playbackPosition(state: Transport, model: MusicViewModel, intervalMs: Long = 400): State<Long> {
     val owner = LocalLifecycleOwner.current
     val position = remember(state.id) { mutableLongStateOf(state.positionMs) }
-    LaunchedEffect(owner, state.id, state.playing, state.positionMs.takeUnless { state.playing }) {
+    LaunchedEffect(owner, state.id, state.playing, state.positionMs.takeUnless { state.playing }, intervalMs) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             do {
                 position.longValue = model.position()
-                if (state.playing) delay(400)
+                if (state.playing) delay(intervalMs)
             } while (state.playing)
         }
     }
