@@ -9,7 +9,7 @@ import android.provider.MediaStore
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsSelected
@@ -68,94 +68,104 @@ class BackgroundPlaybackTest {
             val id = android.content.ContentUris.parseId(uri)
             val volume = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             val tag = "track:" + android.content.ContentUris.withAppendedId(volume, id)
-            ui.onNodeWithTag("nav-${R.string.settings}").performClick()
+            ui.onNodeWithTag("nav-${R.string.settings}").activate()
             val haptics = ui.onNodeWithTag("settings-haptics")
-            haptics.assertIsOn().performClick()
+            haptics.assertIsOn().activate()
             ui.waitUntil(15000) { runCatching { haptics.assertIsOff() }.isSuccess }
             ui.activityRule.scenario.recreate()
             ui.waitUntil(15000) { runCatching { haptics.assertIsOff() }.isSuccess }
-            haptics.performClick()
+            haptics.activate()
             ui.waitUntil(15000) { runCatching { haptics.assertIsOn() }.isSuccess }
-            ui.onNodeWithTag("open-appearance").performScrollTo().performClick()
+            ui.onNodeWithTag("open-appearance").performScrollTo().activate()
             val crimson = ui.onNodeWithTag("theme-CRIMSON")
-            crimson.performScrollTo().performClick()
+            crimson.performScrollTo().activate()
             ui.waitUntil(15000) { runCatching { crimson.assertIsSelected() }.isSuccess }
             ui.activityRule.scenario.recreate()
             ui.waitUntil(15000) { runCatching { crimson.assertIsSelected() }.isSuccess }
             val original = ui.onNodeWithTag("theme-ORIGINAL")
-            original.performScrollTo().performClick()
+            original.performScrollTo().activate()
             ui.waitUntil(15000) { runCatching { original.assertIsSelected() }.isSuccess }
-            ui.onNodeWithTag("close-appearance").performScrollTo().performClick()
-            ui.onNodeWithTag("nav-${R.string.library}").performClick()
+            ui.onNodeWithTag("close-appearance").performScrollTo().activate()
+            ui.onNodeWithTag("nav-${R.string.library}").activate()
             ui.waitUntil(15000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithTag(tag).performClick()
+            ui.onNodeWithTag(tag).activate()
             ui.waitUntil(15000) {
                 var started = false
                 instrumentation.runOnMainSync { started = remote.isPlaying && remote.duration == WAV_DURATION_MS }
                 started
             }
-            ui.onNodeWithTag("nav-${R.string.home}").performClick()
+            ui.onNodeWithTag("nav-${R.string.home}").activate()
             ui.waitUntil(15000) { ui.onAllNodesWithTag("home-recent").fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithTag("open-player").performClick()
-            ui.onNodeWithTag("open-equalizer").performScrollTo().performClick()
+            ui.onNodeWithTag("open-player").activate()
+            ui.onNodeWithTag("open-equalizer").performScrollTo().activate()
             ui.onNodeWithTag("equalizer-page").assertExists()
             ui.waitUntil(15000) { EqualizerStatus.state.value != EqualizerState.Waiting }
             if (EqualizerStatus.state.value is EqualizerState.Ready) {
                 val eq = ui.onNodeWithTag("eq-toggle")
-                ui.onNodeWithTag("eq-preset-ROCK").performClick()
-                eq.performClick()
+                ui.onNodeWithTag("eq-preset-ROCK").activate()
+                eq.activate()
                 ui.waitUntil(15000) { (EqualizerStatus.state.value as? EqualizerState.Ready)?.active == true }
-                eq.performClick()
+                eq.activate()
                 ui.waitUntil(15000) { (EqualizerStatus.state.value as? EqualizerState.Ready)?.active == false }
             } else {
                 ui.onNodeWithTag("eq-status").assertExists()
             }
-            ui.onNodeWithTag("close-equalizer").performClick()
-            ui.onNodeWithTag("open-visualizer").performScrollTo().performClick()
+            ui.onNodeWithTag("close-equalizer").activate()
+            ui.onNodeWithTag("open-visualizer").performScrollTo().activate()
             ui.onNodeWithTag("visualizer-page").assertExists()
             ui.waitUntil(15000) {
                 playbackCapture.isActive && ui.onAllNodesWithTag("visualizer-status").fetchSemanticsNodes().isEmpty()
             }
             val waveform = ui.onNodeWithTag("visualizer-mode-WAVE")
-            waveform.performScrollTo().performClick()
+            waveform.performScrollTo().activate()
             ui.waitUntil(15000) { runCatching { waveform.assertIsSelected() }.isSuccess }
-            ui.onNodeWithTag("close-visualizer").performClick()
+            ui.onNodeWithTag("close-visualizer").activate()
             ui.waitUntil(15000) { !playbackCapture.isActive }
             ui.onNodeWithTag("full-player").assertExists()
             val like = ui.onNodeWithTag("player-favorite")
-            like.performScrollTo().performClick()
+            like.performScrollTo().activate()
             ui.waitUntil(15000) { runCatching { like.assertIsSelected() }.isSuccess }
-            like.performClick()
+            like.activate()
             val shuffle = ui.onNodeWithTag("player-shuffle")
-            shuffle.performScrollTo().performClick()
+            shuffle.performScrollTo().activate()
             awaitController(remote, "Shuffle must change from the full player") { it.shuffleModeEnabled }
-            shuffle.performClick()
+            shuffle.activate()
             val repeat = ui.onNodeWithTag("player-repeat")
-            repeat.performScrollTo().performClick()
+            repeat.performScrollTo().activate()
             awaitController(remote, "Repeat must change from the full player") { it.repeatMode == Player.REPEAT_MODE_ALL }
-            repeat.performClick()
+            repeat.activate()
             awaitController(remote, "Repeat one must follow repeat all") { it.repeatMode == Player.REPEAT_MODE_ONE }
-            repeat.performClick()
+            repeat.activate()
             awaitController(remote, "Repeat and shuffle must return to off") {
                 it.repeatMode == Player.REPEAT_MODE_OFF && !it.shuffleModeEnabled
             }
             ui.onNodeWithTag("player-seek").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(.25f) }
             awaitController(remote, "Seeking from the full player must advance the track") { it.currentPosition in 29_000..45_000 }
             val sleep = ui.onNodeWithTag("open-sleep-timer")
-            sleep.performScrollTo().performClick()
-            ui.onNodeWithTag("start-sleep-timer").performClick()
+            sleep.performScrollTo().activate()
+            ui.onNodeWithTag("start-sleep-timer").activate()
             ui.waitUntil(15000) {
                 SleepTimerStatus.deadline.value != null &&
                     ui.onAllNodesWithTag("start-sleep-timer").fetchSemanticsNodes().isEmpty()
             }
-            sleep.performScrollTo().performClick()
+            sleep.performScrollTo().activate()
             ui.onNodeWithTag("sleep-timer-active").assertExists()
-            ui.onNodeWithTag("cancel-sleep-timer").performClick()
+            ui.onNodeWithTag("cancel-sleep-timer").activate()
             ui.waitUntil(15000) { SleepTimerStatus.deadline.value == null }
-            ui.onNodeWithTag("player-queue").performClick()
+            ui.onNodeWithTag("open-crossfade").performScrollTo().activate()
+            val duration = ui.onNodeWithTag("crossfade-duration")
+            duration.performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+            ui.onNodeWithTag("save-crossfade").activate()
+            val model = ui.runOnIdle { ViewModelProvider(ui.activity)[MusicViewModel::class.java] }
+            ui.waitUntil(15000) { model.crossfadeSeconds.value == 4 }
+            ui.onNodeWithTag("open-crossfade").performScrollTo().activate()
+            duration.performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+            ui.onNodeWithTag("save-crossfade").activate()
+            ui.waitUntil(15000) { model.crossfadeSeconds.value == 0 }
+            ui.onNodeWithTag("player-queue").performScrollTo().activate()
             ui.onNodeWithTag("queue-page").assertExists()
-            ui.onNodeWithTag("player-queue").performScrollTo().performClick()
-            ui.onNodeWithTag("open-visualizer").performScrollTo().performClick()
+            ui.onNodeWithTag("player-queue").performScrollTo().activate()
+            ui.onNodeWithTag("open-visualizer").performScrollTo().activate()
             ui.waitUntil(15000) { playbackCapture.isActive }
             ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             assertTrue("Backgrounding must stop PCM capture", !playbackCapture.isActive)
@@ -209,6 +219,8 @@ class BackgroundPlaybackTest {
             resolver.delete(uri, null, null)
         }
     }
+
+    private fun SemanticsNodeInteraction.activate() = performSemanticsAction(SemanticsActions.OnClick) { it() }
 
     private fun awaitController(remote: MediaController, description: String, condition: (MediaController) -> Boolean) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

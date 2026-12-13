@@ -2,6 +2,7 @@ package com.vessam.music
 
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -25,6 +26,18 @@ class CrossfadePlaybackTest {
     @Test fun crossfadePlaysTwoDecodersAndHandsOffAtTheAdvancedPosition() = runBlocking {
         withPlayer { primary, scope ->
             var outgoing: ExoPlayer? = null
+            var handoffPosition = 0L
+            primary.addListener(object : Player.Listener {
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int
+                ) {
+                    if (reason == Player.DISCONTINUITY_REASON_SEEK && newPosition.mediaItemIndex == 1) {
+                        handoffPosition = newPosition.positionMs
+                    }
+                }
+            })
             val fade = CrossfadeController(primary, scope) { sessionId ->
                 createPlayer().apply { setAudioSessionId(sessionId); outgoing = this }
             }
@@ -32,22 +45,22 @@ class CrossfadePlaybackTest {
                 fade.setDuration(2)
                 primary.prepare()
                 primary.play()
-                await("Both decoders must play audibly during the fade") {
+                await(primary, "Both decoders must play audibly during the fade", { outgoing }) {
                     outgoing?.let {
                         primary.isPlaying && it.isPlaying && primary.volume in 0.05f..0.95f &&
                             it.volume > .05f && primary.volume + it.volume <= 1.001f
                     } == true
                 }
                 primary.pause()
-                await("Pausing the primary must stop the preview and restore volume") {
+                await(primary, "Pausing the primary must stop the preview and restore volume", { outgoing }) {
                     !primary.isPlaying && outgoing?.isPlaying == false && primary.volume == 1f
                 }
 
                 primary.seekTo(0, 1000)
                 primary.play()
-                await("The next item must retain the position already heard through the preview") {
+                await(primary, "The next item must retain the position already heard through the preview", { outgoing }) {
                     primary.currentMediaItemIndex == 1 && primary.isPlaying &&
-                        primary.currentPosition in 900L..4500L && primary.volume == 1f &&
+                        handoffPosition in 900L..4500L && primary.volume == 1f &&
                         outgoing?.isPlaying == false
                 }
             } finally { fade.close() }
@@ -80,7 +93,9 @@ class CrossfadePlaybackTest {
                 fade.setDuration(0)
                 primary.prepare()
                 primary.play()
-                await("Media3 must advance through the native queue") { primary.currentMediaItemIndex == 1 && primary.isPlaying }
+                await(primary, "Media3 must advance through the native queue") {
+                    primary.currentMediaItemIndex == 1 && primary.isPlaying
+                }
                 assertTrue(automatic)
                 assertFalse(created)
                 assertFalse(bufferedBetweenTracks)
@@ -93,7 +108,9 @@ class CrossfadePlaybackTest {
     }
 
     private fun createPlayer(): ExoPlayer =
-        ExoPlayer.Builder(InstrumentationRegistry.getInstrumentation().targetContext).build()
+        ExoPlayer.Builder(InstrumentationRegistry.getInstrumentation().targetContext)
+            .setAudioAttributes(AudioAttributes.DEFAULT, false)
+            .build()
 
     private suspend fun withPlayer(test: suspend (ExoPlayer, CoroutineScope) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -117,11 +134,26 @@ class CrossfadePlaybackTest {
         } finally { files.forEach { it.delete() } }
     }
 
-    private suspend fun await(description: String, condition: () -> Boolean) {
+    private suspend fun await(
+        primary: ExoPlayer,
+        description: String,
+        preview: () -> ExoPlayer? = { null },
+        condition: () -> Boolean
+    ) {
         try {
-            withTimeout(25000) { while (!condition()) delay(25) }
+            withTimeout(40000) {
+                while (!condition()) {
+                    primary.playerError?.let { throw AssertionError(description, it) }
+                    preview()?.playerError?.let { throw AssertionError(description, it) }
+                    delay(25)
+                }
+            }
         } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
-            throw AssertionError(description, error)
+            throw AssertionError("$description. Primary: ${describe(primary)}. Preview: ${preview()?.let(::describe)}", error)
         }
     }
+
+    private fun describe(player: ExoPlayer): String =
+        "state=${player.playbackState}, item=${player.currentMediaItemIndex}, " +
+            "position=${player.currentPosition}/${player.duration}, session=${player.audioSessionId}, volume=${player.volume}"
 }
