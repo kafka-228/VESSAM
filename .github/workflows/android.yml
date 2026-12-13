@@ -51,3 +51,21 @@ jobs:
           target: google_apis
           disable-animations: true
           script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+      - name: Report instrumented test failures
+        if: failure() && env.FULL_CHECK == 'true'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          for report in Path("app/build/outputs/androidTest-results/connected").rglob("TEST-*.xml"):
+              for case in ET.parse(report).iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is None:
+                      continue
+                  detail = failure.get("message") or (failure.text or "").split("\n")[0]
+                  message = f"{case.get('classname')}.{case.get('name')}: {detail[:600]}"
+                  print("::error::" + message.replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D"))
+          PY
