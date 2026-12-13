@@ -9,8 +9,6 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import android.database.sqlite.SQLiteException
-import android.util.Log
 import com.vessam.music.library.LibraryDatabase
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -46,7 +44,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var sleepTimer: SleepTimer
     private lateinit var crossfade: CrossfadeController
     private var periodicSave: Job? = null
-    private val starts = PlaybackStarts()
+    private val listening by lazy { LibraryDatabase.get(this).listeningRecorder }
     private val headroom = PcmHeadroom(playbackCapture)
     private val equalizer = SessionEqualizer(headroom)
     private val listener = object : Player.Listener {
@@ -55,24 +53,20 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
-            val started = starts.update(player.currentMediaItem?.mediaId, player.isPlaying,
-                events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
-            if (started != null) {
-                val time = System.currentTimeMillis()
-                scope.launch {
-                    try {
-                        LibraryDatabase.get(this@PlaybackService).listeningHistory().record(started, time)
-                    } catch (error: SQLiteException) {
-                        Log.w("PlaybackService", "Could not record listening history", error)
-                    }
-                }
+            val track = player.currentMediaItem?.let { item ->
+                val metadata = item.mediaMetadata
+                PlayedTrack(item.mediaId, metadata.title?.toString().orEmpty(), metadata.artist?.toString().orEmpty(),
+                    metadata.albumTitle?.toString().orEmpty())
             }
+            val finished = events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_ENDED
+            listening.update(track, player.isPlaying, finished || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
                 periodicSave?.cancel()
                 if (player.isPlaying) periodicSave = scope.launch {
                     while (true) {
                         delay(5000)
                         bookmark.save(player)
+                        listening.checkpoint()
                     }
                 }
             }
@@ -165,6 +159,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         sleepTimer.cancel()
         crossfade.close()
+        listening.update(null, false)
         scope.cancel()
         bookmark.save(session.player)
         session.player.removeListener(listener)

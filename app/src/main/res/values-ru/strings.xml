@@ -138,4 +138,25 @@
     <string name="lyrics_delay">Сдвиг %1$+d мс</string>
     <string name="lyrics_earlier">Раньше</string>
     <string name="lyrics_later">Позже</string>
+    <string name="statistics">Статистика</string>
+    <string name="statistics_day">Сегодня</string>
+    <string name="statistics_week">Неделя</string>
+    <string name="statistics_month">Месяц</string>
+    <string name="statistics_year">Год</string>
+    <string name="statistics_all">Всё время</string>
+    <string name="statistics_time">Время прослушивания</string>
+    <string name="statistics_plays">Воспроизведения</string>
+    <string name="statistics_activity">Активность</string>
+    <string name="statistics_top_tracks">Популярные треки</string>
+    <string name="statistics_top_artists">Любимые исполнители</string>
+    <string name="statistics_top_albums">Любимые альбомы</string>
+    <string name="statistics_history">История прослушиваний</string>
+    <string name="statistics_more">Показать ещё</string>
+    <string name="statistics_reset">Сбросить статистику</string>
+    <string name="statistics_reset_message">Удалить историю и статистику прослушиваний?</string>
+    <string name="statistics_reset_error">Не удалось сбросить статистику.</string>
+    <string name="statistics_empty">За этот период прослушиваний нет.</string>
+    <string name="statistics_loading">Загрузка статистики…</string>
+    <string name="statistics_unknown_track">Неизвестный трек</string>
+    <string name="statistics_chart_value">%1$s · %2$s</string>
 </resources>

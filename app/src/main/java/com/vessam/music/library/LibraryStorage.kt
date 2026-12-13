@@ -14,6 +14,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
+import com.vessam.music.playback.ListeningRecorder
 
 val Context.libraryPreferences by preferencesDataStore("library")
 
@@ -37,13 +38,17 @@ abstract class Favorites {
     }
 }
 
-@Database(entities = [Favorite::class, Playlist::class, PlaylistEntry::class, ListeningHistory::class], version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
+@Database(entities = [Favorite::class, Playlist::class, PlaylistEntry::class, ListeningHistory::class,
+    ListeningPlay::class, ListeningSegment::class], version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun favorites(): Favorites
     abstract fun playlists(): Playlists
 
     abstract fun listeningHistory(): ListeningHistoryDao
+    abstract fun listeningStatistics(): ListeningStatisticsDao
+
+    internal val listeningRecorder by lazy { ListeningRecorder(listeningStatistics()) }
 
     companion object {
         private var instance: LibraryDatabase? = null

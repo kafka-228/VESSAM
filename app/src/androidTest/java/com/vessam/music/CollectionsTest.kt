@@ -22,6 +22,10 @@ import com.vessam.music.appearance.PlayerStyle
 import com.vessam.music.appearance.SavedAppearance
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vessam.music.library.LibraryDatabase
+import com.vessam.music.library.ListeningPlay
+import com.vessam.music.library.ListeningSegment
+import com.vessam.music.library.StatisticsPeriod
+import java.time.ZonedDateTime
 import com.vessam.music.library.Track
 import com.vessam.music.playback.PlaybackBookmark
 import java.io.File
@@ -72,6 +76,40 @@ class CollectionsTest {
                 assertEquals(listOf(track.uri), reopened.favorites().observe().first())
             } finally { reopened.close() }
         } finally { context.deleteDatabase(name) }
+        Unit
+    }
+
+    @Test fun statisticsClipSegmentsAtMidnightAndResetOnlyListeningData() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()
+        try {
+            val dao = db.listeningStatistics()
+            val now = ZonedDateTime.parse("2026-12-13T12:00:00+03:00[Europe/Moscow]")
+            val midnight = now.toLocalDate().atStartOfDay(now.zone).toInstant().toEpochMilli()
+            val play = ListeningPlay("play-1", "test:track", "Song", "Artist", "Album", midnight - 2000)
+            val segment = ListeningSegment(play.id, "span-1", midnight - 2000, midnight + 1000)
+            dao.record(play, segment)
+            dao.record(play, segment.copy(endMs = midnight + 3000))
+            val today = dao.summary(StatisticsPeriod.DAY, now, 10)
+            assertEquals(3000L, today.activity.first())
+            assertEquals(3000L, today.total.timeMs)
+            assertEquals(0L, today.total.plays)
+            val all = dao.summary(StatisticsPeriod.ALL, now, 10)
+            assertEquals(5000L, all.total.timeMs)
+            assertEquals(1L, all.total.plays)
+            assertEquals(listOf(play), all.history)
+            assertEquals("Artist", all.artists.single().label)
+            assertEquals("Album", all.albums.single().label)
+            assertEquals(1L, db.listeningHistory().observe().first().single().plays)
+
+            db.favorites().toggle(play.uri)
+            val playlist = db.playlists().create("Kept", Track(play.uri, play.title, play.artist, play.album, "", null, 0))
+            dao.reset()
+            assertTrue(db.listeningHistory().observe().first().isEmpty())
+            assertEquals(0L, dao.summary(StatisticsPeriod.ALL, now, 10).total.timeMs)
+            assertTrue(dao.summary(StatisticsPeriod.ALL, now, 10).history.isEmpty())
+            assertEquals(listOf(play.uri), db.favorites().observe().first())
+            assertEquals(play.uri, db.playlists().entries(playlist).first().single().uri)
+        } finally { db.close() }
         Unit
     }
 

@@ -41,7 +41,9 @@ import com.vessam.music.playback.crossfadeSecondsKey
 import com.vessam.music.visualizer.VisualizerColor
 import com.vessam.music.visualizer.VisualizerMode
 import com.vessam.music.visualizer.VisualizerSettings
+import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -242,6 +244,23 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val home = combine(catalog, favorites, database.listeningHistory().observe()) { state, liked, history ->
         withContext(Dispatchers.Default) { homeLibrary(state.tracks, liked, history) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeLibrary())
+
+    internal fun statistics(period: StatisticsPeriod, limit: Int): Flow<StatisticsSummary> {
+        val calendar = flow {
+            while (true) {
+                val now = ZonedDateTime.now()
+                emit(now.toLocalDate().atStartOfDay(now.zone))
+                delay(60_000)
+            }
+        }.distinctUntilChanged()
+        return database.invalidationTracker.createFlow("listening_plays", "listening_segments")
+            .combine(calendar) { _, date -> date }
+            .mapLatest { database.listeningStatistics().summary(period, it, limit) }
+    }
+
+    internal fun resetStatistics(complete: (Boolean) -> Unit) {
+        viewModelScope.launch { complete(database.listeningRecorder.reset()) }
+    }
 
     fun playRandom(tracks: List<Track>) {
         val player = controller ?: return

@@ -180,7 +180,11 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                             PageTitle(if (tab == R.string.settings && appearanceOpen) R.string.theme_editor else tab)
                                             if (tab == R.string.settings && appearanceOpen) {
                                                 AppearancePage(model, collection) { appearanceOpen = false }
+                                            } else if (tab == R.string.statistics) {
+                                                StatisticsPage(model)
                                             } else if (tab == R.string.home) {
+                                                TextButton({ feedback(); page = R.string.statistics },
+                                                    Modifier.testTag("open-statistics")) { Text(stringResource(R.string.statistics)) }
                                                 if (granted) HomePage(model, playback.connected) { page = R.string.library }
                                                 else Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
                                             } else if (tab == R.string.settings) {
@@ -211,7 +215,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                     feedback()
                                     playerOpen = true
                                 }
-                                BottomTabs(page) { if (page != it) { feedback(); appearanceOpen = false; page = it } }
+                                BottomTabs(if (page == R.string.statistics) R.string.home else page) { if (page != it) { feedback(); appearanceOpen = false; page = it } }
                             }
                         }
                     }

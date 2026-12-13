@@ -138,4 +138,25 @@
     <string name="lyrics_delay">Sync %1$+d ms</string>
     <string name="lyrics_earlier">Earlier</string>
     <string name="lyrics_later">Later</string>
+    <string name="statistics">Statistics</string>
+    <string name="statistics_day">Today</string>
+    <string name="statistics_week">Week</string>
+    <string name="statistics_month">Month</string>
+    <string name="statistics_year">Year</string>
+    <string name="statistics_all">All time</string>
+    <string name="statistics_time">Listening time</string>
+    <string name="statistics_plays">Plays</string>
+    <string name="statistics_activity">Listening activity</string>
+    <string name="statistics_top_tracks">Top tracks</string>
+    <string name="statistics_top_artists">Top artists</string>
+    <string name="statistics_top_albums">Top albums</string>
+    <string name="statistics_history">Listening history</string>
+    <string name="statistics_more">Show more</string>
+    <string name="statistics_reset">Reset statistics</string>
+    <string name="statistics_reset_message">Delete your listening history and totals?</string>
+    <string name="statistics_reset_error">Could not reset statistics.</string>
+    <string name="statistics_empty">No listening activity in this period.</string>
+    <string name="statistics_loading">Loading listening statistics…</string>
+    <string name="statistics_unknown_track">Unknown track</string>
+    <string name="statistics_chart_value">%1$s · %2$s</string>
 </resources>
