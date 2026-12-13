@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import androidx.core.graphics.get
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloat
@@ -85,6 +86,7 @@ internal fun repeatLabel(mode: Int) = when (mode) {
 }
 
 @Composable
+@OptIn(ExperimentalAnimationApi::class)
 internal fun FullPlayer(
     state: Transport,
     favorite: Boolean,
