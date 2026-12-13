@@ -93,14 +93,16 @@ internal fun PulseSlider(
         valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished,
         thumb = { Box(Modifier.size(12.dp).clip(CircleShape).background(accent)) },
         track = { state ->
-            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-                val corner = CornerRadius(size.height / 2)
-                drawRoundRect(inactive, cornerRadius = corner)
+            Canvas(Modifier.fillMaxWidth().height(Pulse.touchTarget)) {
+                val line = 3.dp.toPx()
+                val y = (size.height - line) / 2
+                val corner = CornerRadius(line / 2)
+                drawRoundRect(inactive, topLeft = Offset(0f, y), size = Size(size.width, line), cornerRadius = corner)
                 val width = valueRange.endInclusive - valueRange.start
                 val fraction = if (width > 0) ((state.value - valueRange.start) / width).coerceIn(0f, 1f) else 0f
                 val progress = size.width * fraction
                 val start = if (layoutDirection == LayoutDirection.Rtl) size.width - progress else 0f
-                drawRoundRect(accent, topLeft = Offset(start, 0f), size = Size(progress, size.height), cornerRadius = corner)
+                drawRoundRect(accent, topLeft = Offset(start, y), size = Size(progress, line), cornerRadius = corner)
             }
         })
 }
