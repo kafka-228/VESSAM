@@ -38,6 +38,8 @@ import com.vessam.music.playback.SleepTimerCommand
 import com.vessam.music.playback.SleepTimerStatus
 import com.vessam.music.playback.MAX_CROSSFADE_SECONDS
 import com.vessam.music.playback.crossfadeSecondsKey
+import com.vessam.music.visualizer.PlayerVisualization
+import com.vessam.music.visualizer.VisualizerFrameRate
 import com.vessam.music.visualizer.VisualizerColor
 import com.vessam.music.visualizer.VisualizerMode
 import com.vessam.music.visualizer.VisualizerSettings
@@ -56,7 +58,7 @@ data class Transport(
     val id: String? = null, val title: String = "", val artist: String = "",
     val playing: Boolean = false, val previous: Boolean = false, val next: Boolean = false,
     val currentIndex: Int = -1, val repeat: Int = Player.REPEAT_MODE_OFF, val shuffle: Boolean = false,
-    val artwork: String? = null, val duration: Long = 0, val positionMs: Long = 0
+    val artwork: String? = null, val duration: Long = 0, val positionMs: Long = 0, val audioPlaying: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -147,11 +149,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val visualColor = stringPreferencesKey("visualizer_color")
     private val sensitivity = floatPreferencesKey("visualizer_sensitivity")
     private val intensity = floatPreferencesKey("visualizer_intensity")
+    private val playerVisualization = stringPreferencesKey("player_visualization")
+    private val visualGlow = floatPreferencesKey("visualizer_glow")
+    private val visualOpacity = floatPreferencesKey("visualizer_opacity")
+    private val visualFrameRate = stringPreferencesKey("visualizer_frame_rate")
+
     private fun readVisualizer(values: Preferences) = VisualizerSettings(
             mode = VisualizerMode.entries.find { it.name == values[visualMode] } ?: VisualizerMode.SPECTRUM,
             color = VisualizerColor.entries.find { it.name == values[visualColor] } ?: VisualizerColor.MINT,
             sensitivity = values[sensitivity] ?: 1f,
-            intensity = values[intensity] ?: .75f
+            intensity = values[intensity] ?: .75f,
+            playerMode = PlayerVisualization.entries.find { it.name == values[playerVisualization] } ?: PlayerVisualization.CLASSIC,
+            glow = values[visualGlow] ?: .35f,
+            opacity = values[visualOpacity] ?: .85f,
+            frameRate = VisualizerFrameRate.entries.find { it.name == values[visualFrameRate] } ?: VisualizerFrameRate.FPS_30
         )
 
     val visualizer = preferences.data.map(::readVisualizer)
@@ -163,8 +174,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 val settings = change(readVisualizer(it))
                 it[visualMode] = settings.mode.name
                 it[visualColor] = settings.color.name
-                it[sensitivity] = settings.sensitivity
-                it[intensity] = settings.intensity
+                it[sensitivity] = settings.sensitivity.coerceIn(.5f, 3f)
+                it[intensity] = settings.intensity.coerceIn(.15f, 1f)
+                it[playerVisualization] = settings.playerMode.name
+                it[visualGlow] = settings.glow.coerceIn(0f, 1f)
+                it[visualOpacity] = settings.opacity.coerceIn(0f, 1f)
+                it[visualFrameRate] = settings.frameRate.name
             }
         }
     }
@@ -344,7 +359,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             currentIndex = player.currentMediaItemIndex, repeat = player.repeatMode, shuffle = player.shuffleModeEnabled,
             artwork = player.mediaMetadata.artworkUri?.toString(),
             duration = player.duration.coerceAtLeast(0),
-            positionMs = player.currentPosition.coerceAtLeast(0)
+            positionMs = player.currentPosition.coerceAtLeast(0),
+            audioPlaying = player.isPlaying
         )
     }
 

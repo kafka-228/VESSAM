@@ -1,12 +1,8 @@
 package com.vessam.music.ui
 
 import android.app.Activity
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.PowerManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -31,41 +27,29 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.vessam.music.MusicViewModel
 import com.vessam.music.R
-import com.vessam.music.visualizer.SignalAnalysis
 import com.vessam.music.visualizer.VisualSignal
+import com.vessam.music.visualizer.VisualizerFrameRate
 import com.vessam.music.visualizer.VisualizerColor
 import com.vessam.music.visualizer.VisualizerMode
 import com.vessam.music.visualizer.VisualizerSettings
-import com.vessam.music.visualizer.playbackCapture
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
-internal fun VisualizerPage(model: MusicViewModel, playing: Boolean, close: () -> Unit) {
+internal fun VisualizerPage(model: MusicViewModel, visible: Boolean, playing: Boolean, close: () -> Unit) {
     val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
     val settings by model.visualizer.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    var interactive by remember { mutableStateOf(context.getSystemService(PowerManager::class.java).isInteractive) }
-    val signal = remember { mutableStateOf<VisualSignal?>(null) }
-    var waiting by remember { mutableStateOf(true) }
-    val hasSignal by remember { derivedStateOf { signal.value != null } }
+    val feed = rememberVisualizerFeed(visible, playing, settings.frameRate)
 
     DisposableEffect(context) {
         val window = context.findActivity()?.window
@@ -73,40 +57,7 @@ internal fun VisualizerPage(model: MusicViewModel, playing: Boolean, close: () -
         val bars = WindowInsetsCompat.Type.systemBars()
         insets?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         insets?.hide(bars)
-        val power = context.getSystemService(PowerManager::class.java)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                interactive = power.isInteractive
-            }
-        }
-        ContextCompat.registerReceiver(context, receiver, IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_SCREEN_ON)
-        }, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose {
-            context.unregisterReceiver(receiver)
-            insets?.show(bars)
-        }
-    }
-
-    LaunchedEffect(owner, playing, interactive) {
-        signal.value = null
-        waiting = true
-        if (!playing || !interactive) return@LaunchedEffect
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val capture = playbackCapture.open()
-            try {
-                val analysis = SignalAnalysis()
-                while (true) {
-                    val frame = withTimeoutOrNull(1600) { capture.frames.receive() }
-                    waiting = false
-                    signal.value = frame?.let { withContext(Dispatchers.Default) { analysis.apply(it) } }
-                }
-            } finally {
-                playbackCapture.close(capture)
-                signal.value = null
-            }
-        }
+        onDispose { insets?.show(bars) }
     }
 
     Column(Modifier.fillMaxSize().testTag("visualizer-page").padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -125,18 +76,8 @@ internal fun VisualizerPage(model: MusicViewModel, playing: Boolean, close: () -
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val canvasModifier = Modifier.fillMaxSize().testTag("visualizer-signal")
-            Canvas(canvasModifier) {
-                signal.value?.let { drawSignal(it, settings) }
-            }
-            if (!hasSignal) {
-                Text(stringResource(when {
-                    !playing -> R.string.visualizer_paused
-                    waiting -> R.string.visualizer_waiting
-                    else -> R.string.visualizer_no_pcm
-                }),
-                    color = Muted, modifier = Modifier.testTag("visualizer-status"))
-            }
+            VisualizerCanvas(feed, settings, Modifier.fillMaxSize().testTag("visualizer-signal"))
+            VisualizerStatus(feed, playing)
         }
     }
 }
@@ -149,9 +90,13 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 
 @Composable
-private fun VisualizerOptions(settings: VisualizerSettings, save: ((VisualizerSettings) -> VisualizerSettings) -> Unit) {
+internal fun VisualizerOptions(
+    settings: VisualizerSettings,
+    save: ((VisualizerSettings) -> VisualizerSettings) -> Unit,
+    showPalette: Boolean = true
+) {
     Column(Modifier.heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (showPalette) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (color in VisualizerColor.entries) {
                 val label = stringResource(color.label())
                 FilterChip(settings.color == color, { save { it.copy(color = color) } },
@@ -163,6 +108,19 @@ private fun VisualizerOptions(settings: VisualizerSettings, save: ((VisualizerSe
         }
         VisualizerSlider(stringResource(R.string.visualizer_intensity), settings.intensity, .15f..1f) { value ->
             save { it.copy(intensity = value) }
+        }
+        VisualizerSlider(stringResource(R.string.visualizer_glow), settings.glow, 0f..1f) { value ->
+            save { it.copy(glow = value) }
+        }
+        VisualizerSlider(stringResource(R.string.visualizer_opacity), settings.opacity, 0f..1f) { value ->
+            save { it.copy(opacity = value) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (rate in VisualizerFrameRate.entries) {
+                FilterChip(settings.frameRate == rate, { save { it.copy(frameRate = rate) } },
+                    { Text(stringResource(R.string.visualizer_fps, rate.fps)) },
+                    modifier = Modifier.testTag("visualizer-fps-${rate.fps}"))
+            }
         }
     }
 }
@@ -200,16 +158,59 @@ private fun VisualizerColor.tint() = when (this) {
     VisualizerColor.GOLD -> Color(0xFFFFCD76)
 }
 
-private fun DrawScope.drawSignal(signal: VisualSignal, settings: VisualizerSettings) {
-    val tint = settings.color.tint()
-    val paint = tint.copy(alpha = settings.intensity)
+@Composable
+internal fun VisualizerStatus(feed: VisualizerFeed, playing: Boolean, modifier: Modifier = Modifier) {
+    val hasFrame by remember(feed) { derivedStateOf { feed.frame.value != null } }
+    if (!hasFrame) {
+        Text(stringResource(when {
+            !playing -> R.string.visualizer_paused
+            feed.waiting.value -> R.string.visualizer_waiting
+            else -> R.string.visualizer_no_pcm
+        }), color = Muted, modifier = modifier.testTag("visualizer-status"))
+    }
+}
+
+@Composable
+internal fun VisualizerCanvas(
+    feed: VisualizerFeed,
+    settings: VisualizerSettings,
+    modifier: Modifier = Modifier,
+    mode: VisualizerMode = settings.mode,
+    tint: Color = settings.color.tint(),
+    ringRadius: Float = .24f,
+    ambient: Boolean = false
+) {
+    Canvas(modifier) {
+        val frame = feed.frame.value ?: return@Canvas
+        if (size.minDimension > 0) drawSignal(frame.signal, settings, tint, mode, ringRadius, ambient, frame.opacity)
+    }
+}
+
+private fun DrawScope.drawSignal(
+    signal: VisualSignal,
+    settings: VisualizerSettings,
+    tint: Color,
+    mode: VisualizerMode,
+    ringRadius: Float,
+    ambient: Boolean,
+    fade: Float
+) {
+    val alpha = settings.opacity * settings.intensity * fade * if (ambient) .45f else 1f
+    val paint = tint.copy(alpha = alpha)
     val bands = signal.spectrum
-    val pulse = (signal.rms * settings.sensitivity * 2f).coerceIn(0f, 1f)
+    val gain = settings.sensitivity * (.5f + .5f * settings.intensity)
+    val pulse = (signal.rms * gain * 2f).coerceIn(0f, 1f)
     val unit = size.minDimension
-    fun strength(index: Int) = sqrt((bands[index] * settings.sensitivity).coerceIn(0f, 1f))
+    fun strength(index: Int) = sqrt((bands[index] * gain).coerceIn(0f, 1f))
     fun angle(index: Int, count: Int) = (2 * PI * index / count - PI / 2)
     fun polar(radius: Float, angle: Double) = center + Offset((cos(angle) * radius).toFloat(), (sin(angle) * radius).toFloat())
-    when (settings.mode) {
+    if (settings.glow > 0f || ambient) {
+        val origin = if (ambient) Offset(center.x, size.height * .35f) else center
+        val radius = if (ambient) size.maxDimension * (.52f + pulse * .36f) else unit * (.32f + pulse * .16f)
+        val glowAlpha = alpha * (if (ambient) pulse * .62f + settings.glow * .42f else settings.glow * (.24f + pulse * .54f))
+        drawRect(Brush.radialGradient(listOf(tint.copy(alpha = glowAlpha), Color.Transparent), origin, radius))
+    }
+    when (mode) {
         VisualizerMode.SPECTRUM -> {
             val step = size.width / bands.size
             for (i in bands.indices) {
@@ -221,27 +222,28 @@ private fun DrawScope.drawSignal(signal: VisualSignal, settings: VisualizerSetti
         VisualizerMode.WAVE -> {
             val path = Path()
             signal.wave.forEachIndexed { index, value ->
-                val y = center.y - (value * settings.sensitivity).coerceIn(-1f, 1f) * size.height * .38f
+                val y = center.y - (value * gain).coerceIn(-1f, 1f) * size.height * .38f
                 val x = size.width * index / (signal.wave.size - 1)
                 if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             drawPath(path, paint, style = Stroke(2.dp.toPx()))
         }
         VisualizerMode.CIRCLE -> {
-            val radius = unit * .24f
+            val radius = unit * ringRadius
+            val excursion = unit * (.45f - ringRadius)
             for (i in bands.indices) {
                 val direction = angle(i, bands.size)
-                drawLine(paint, polar(radius, direction), polar(radius + 2.dp.toPx() + strength(i) * unit * .21f, direction),
+                drawLine(paint, polar(radius, direction), polar(radius + 2.dp.toPx() + strength(i) * excursion, direction),
                     strokeWidth = 3.dp.toPx())
             }
-            drawCircle(paint.copy(alpha = settings.intensity * .24f), radius, style = Stroke(1.dp.toPx()))
+            drawCircle(paint.copy(alpha = alpha * .24f), radius, style = Stroke(1.dp.toPx()))
         }
         VisualizerMode.PARTICLES -> {
             repeat(bands.size * 3) { index ->
                 val energy = strength(index % bands.size)
                 val point = polar(unit * (.12f + (index % 3) * .075f + energy * .17f),
                     angle(index, bands.size * 3) + energy * .7 + pulse * .3)
-                drawCircle(paint.copy(alpha = settings.intensity * (.18f + energy * .82f)),
+                drawCircle(paint.copy(alpha = alpha * (.18f + energy * .82f)),
                     (.9f + energy * 3f).dp.toPx(), point)
             }
         }
@@ -249,7 +251,7 @@ private fun DrawScope.drawSignal(signal: VisualSignal, settings: VisualizerSetti
             val radius = unit * (.12f + pulse * .31f)
             if (radius > 0) drawCircle(Brush.radialGradient(listOf(paint, Color.Transparent),
                 center = center, radius = radius), radius)
-            for (i in 1..3) drawCircle(paint.copy(alpha = settings.intensity * (.08f + pulse * .38f)),
+            for (i in 1..3) drawCircle(paint.copy(alpha = alpha * (.08f + pulse * .38f)),
                 unit * (.12f + i * .06f + pulse * .16f), style = Stroke(1.dp.toPx()))
         }
     }

@@ -49,4 +49,26 @@ class SignalAnalysisTest {
         assertFalse(capture.isActive)
         assertTrue(subscription.frames.tryReceive().isClosed)
     }
+
+    @Test fun captureHonorsEachFrameCapWithoutLeakingAnOldSubscription() {
+        val capture = PcmCapture()
+        val samples = ByteBuffer.allocate(FRAME_SIZE * 2)
+        for (rate in VisualizerFrameRate.entries) {
+            val old = capture.open()
+            val current = capture.open(rate)
+            capture.close(old)
+            assertTrue(capture.isActive)
+
+            val interval = (1_000_000_000L + rate.fps - 1) / rate.fps
+            capture.accept(samples, 1, 48000, 0)
+            assertTrue(current.frames.tryReceive().isSuccess)
+            capture.accept(samples, 1, 48000, interval - 1)
+            assertTrue(current.frames.tryReceive().isFailure)
+            capture.accept(samples, 1, 48000, interval)
+            assertTrue(current.frames.tryReceive().isSuccess)
+            capture.close(current)
+            assertFalse(capture.isActive)
+        }
+    }
+
 }

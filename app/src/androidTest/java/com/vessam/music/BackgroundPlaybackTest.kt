@@ -15,7 +15,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vessam.music.visualizer.playbackCapture
+import com.vessam.music.visualizer.PlayerVisualization
+import com.vessam.music.visualizer.VisualizerFrameRate
 import kotlin.math.PI
 import kotlin.math.sin
 import com.vessam.music.equalizer.EqualizerState
@@ -25,6 +28,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import com.vessam.music.library.Track
+import com.vessam.music.library.libraryPreferences
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.session.SessionResult
@@ -34,6 +38,8 @@ import com.vessam.music.playback.SleepTimerStatus
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import com.vessam.music.playback.PlaybackService
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
@@ -132,6 +138,30 @@ class BackgroundPlaybackTest {
             ui.onNodeWithTag("close-visualizer").activate()
             ui.waitUntil(15000) { !playbackCapture.isActive }
             ui.onNodeWithTag("full-player").assertExists()
+            ui.onNodeWithTag("player-layout-CLASSIC").assertExists()
+            chooseVisualization("SPECTRUM")
+            ui.waitUntil(15000) { playbackCapture.isActive }
+            chooseVisualization("ORBIT")
+            chooseVisualization("ATMOSPHERE")
+            ui.onNodeWithTag("player-atmosphere").assertExists()
+            chooseVisualization("PURE_SOUND")
+            ui.waitUntil(15000) { ui.onAllNodesWithTag("visualizer-status").fetchSemanticsNodes().isEmpty() }
+            ui.onNodeWithTag("player-visualization-settings").performScrollTo().activate()
+            val fps60 = ui.onNodeWithTag("visualizer-fps-60")
+            fps60.performScrollTo().activate()
+            ui.waitUntil(15000) { runCatching { fps60.assertIsSelected() }.isSuccess }
+            val savedVisualizer = runBlocking { context.libraryPreferences.data.first() }
+            assertTrue(savedVisualizer[stringPreferencesKey("player_visualization")] == "PURE_SOUND")
+            assertTrue(savedVisualizer[stringPreferencesKey("visualizer_frame_rate")] == "FPS_60")
+            ui.onNodeWithTag("close-player-visualization-settings").activate()
+            instrumentation.runOnMainSync { remote.pause() }
+            ui.waitUntil(15000) {
+                !playbackCapture.isActive && ui.onAllNodesWithTag("visualizer-status").fetchSemanticsNodes().isNotEmpty()
+            }
+            instrumentation.runOnMainSync { remote.play() }
+            ui.waitUntil(15000) { playbackCapture.isActive }
+            chooseVisualization("CLASSIC")
+            ui.waitUntil(15000) { !playbackCapture.isActive }
             val like = ui.onNodeWithTag("player-favorite")
             like.performScrollTo().activate()
             ui.waitUntil(15000) { runCatching { like.assertIsSelected() }.isSuccess }
@@ -175,7 +205,7 @@ class BackgroundPlaybackTest {
             ui.onNodeWithTag("player-queue").performScrollTo().activate()
             ui.onNodeWithTag("queue-page").assertExists()
             ui.onNodeWithTag("player-queue").performScrollTo().activate()
-            ui.onNodeWithTag("open-visualizer").performScrollTo().activate()
+            chooseVisualization("ORBIT")
             ui.waitUntil(15000) { playbackCapture.isActive }
             ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             assertTrue("Backgrounding must stop PCM capture", !playbackCapture.isActive)
@@ -183,6 +213,10 @@ class BackgroundPlaybackTest {
             instrumentation.runOnMainSync { before = remote.currentPosition }
             awaitController(remote, "Playback must advance while the Activity is stopped") {
                 it.isPlaying && it.currentPosition > before + 500
+            }
+            model.setVisualizer {
+                it.copy(playerMode = PlayerVisualization.CLASSIC,
+                    frameRate = VisualizerFrameRate.FPS_30)
             }
             var originalCount = 0
             var originalIndex = 0
@@ -228,6 +262,12 @@ class BackgroundPlaybackTest {
             }
             resolver.delete(uri, null, null)
         }
+    }
+
+    private fun chooseVisualization(mode: String) {
+        ui.onNodeWithTag("choose-player-visualization").performScrollTo().activate()
+        ui.onNodeWithTag("select-player-layout-$mode").activate()
+        ui.waitUntil(15000) { ui.onAllNodesWithTag("player-layout-$mode").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun SemanticsNodeInteraction.activate() = performSemanticsAction(SemanticsActions.OnClick) { it() }

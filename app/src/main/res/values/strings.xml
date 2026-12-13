@@ -159,4 +159,9 @@
     <string name="statistics_loading">Loading listening statistics…</string>
     <string name="statistics_unknown_track">Unknown track</string>
     <string name="statistics_chart_value">%1$s · %2$s</string>
+    <string name="visualizer_player_mode">Mode: %1$s ▾</string>
+    <string name="visualizer_effects">Visual effects</string>
+    <string name="visualizer_glow">Glow</string>
+    <string name="visualizer_opacity">Opacity</string>
+    <string name="visualizer_fps">%1$d FPS</string>
 </resources>

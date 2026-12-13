@@ -5,10 +5,14 @@ import androidx.annotation.StringRes
 import androidx.core.graphics.get
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +32,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -40,10 +46,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vessam.music.appearance.PlayerStyle
 import com.vessam.music.appearance.motionDuration
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.vessam.music.MusicViewModel
 import com.vessam.music.R
 import com.vessam.music.Transport
+import com.vessam.music.visualizer.PlayerVisualization
+import com.vessam.music.visualizer.VisualizerMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -76,7 +85,14 @@ internal fun repeatLabel(mode: Int) = when (mode) {
 }
 
 @Composable
-internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewModel, artworkMotion: Modifier = Modifier) {
+internal fun FullPlayer(
+    state: Transport,
+    favorite: Boolean,
+    model: MusicViewModel,
+    visible: Boolean,
+    artworkMotion: Modifier,
+    header: @Composable () -> Unit
+) {
     val id = state.id ?: return
     val resolver = LocalContext.current.contentResolver
     val art by produceState<PlayerArtwork?>(null, id, state.artwork) {
@@ -98,6 +114,15 @@ internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewMod
         tween(motionDuration(300, appearance.motion)), label = "Artwork palette"
     )
     val feedback = playerHaptic()
+    val settings by model.visualizer.collectAsStateWithLifecycle()
+    val transition = updateTransition(settings.playerMode, label = "Player visual layout")
+    val visualDuration = motionDuration(250, appearance.motion)
+    val atmosphereAlpha by transition.animateFloat(transitionSpec = { tween(visualDuration) }, label = "Atmosphere opacity") {
+        if (it == PlayerVisualization.ATMOSPHERE) 1f else 0f
+    }
+    val hasVisuals = transition.currentState != PlayerVisualization.CLASSIC || transition.targetState != PlayerVisualization.CLASSIC
+    val feed = rememberVisualizerFeed(visible && hasVisuals, state.audioPlaying, settings.frameRate)
+    val visualTint by remember(accent, tint) { derivedStateOf { lerp(accent, tint.value, .65f) } }
     Box(Modifier.fillMaxSize().testTag("full-player")) {
         if (appearance.blur > 0 && appearance.artworkColors && appearance.glow > 0f) {
             Crossfade(art?.image, Modifier.matchParentSize().blur(appearance.blur.dp),
@@ -111,57 +136,94 @@ internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewMod
                 center = Offset(size.width / 2, size.height * .18f), radius = size.maxDimension * .78f)
             onDrawBehind { drawRect(gradient) }
         })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 14.dp)) {
-            Box(artworkMotion.widthIn(max = if (compact) 176.dp else 336.dp).fillMaxWidth(.9f).aspectRatio(1f).clip(CardShape)
-                .drawWithCache {
-                    val gradient = Brush.linearGradient(listOf(tint.value, panel))
-                    onDrawBehind { drawRect(gradient) }
-                }) {
-                Crossfade(art?.image, Modifier.fillMaxSize(), tween(motionDuration(240, appearance.motion)), label = "Full player cover") { image ->
-                    if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("♪", color = Ink, fontSize = 66.sp)
+        if (transition.currentState == PlayerVisualization.ATMOSPHERE || transition.targetState == PlayerVisualization.ATMOSPHERE) {
+            VisualizerCanvas(feed, settings, Modifier.matchParentSize().graphicsLayer { alpha = atmosphereAlpha }
+                .testTag("player-atmosphere"), mode = VisualizerMode.PULSE, tint = visualTint, ambient = true)
+        }
+        Column(Modifier.fillMaxSize()) {
+            header()
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 14.dp)) {
+                PlayerVisualizationControls(settings, model::setVisualizer)
+                Box(artworkMotion.widthIn(max = if (compact) 176.dp else 336.dp).fillMaxWidth(.9f)
+                    .animateContentSize(tween(visualDuration))) {
+                    transition.Crossfade(animationSpec = tween(visualDuration)) { layout ->
+                        Column(Modifier.fillMaxWidth().testTag("player-layout-${layout.name}")) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                                when (layout) {
+                                    PlayerVisualization.PURE_SOUND -> {
+                                        VisualizerCanvas(feed, settings, Modifier.fillMaxSize().testTag("player-visual-signal"), tint = visualTint)
+                                        VisualizerStatus(feed, state.audioPlaying, Modifier.padding(12.dp))
+                                    }
+                                    PlayerVisualization.ORBIT -> {
+                                        VisualizerCanvas(feed, settings, Modifier.fillMaxSize().testTag("player-visual-signal"),
+                                            mode = VisualizerMode.CIRCLE, tint = visualTint, ringRadius = .35f)
+                                        PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize(.68f).clip(CircleShape))
+                                    }
+                                    else -> PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize().clip(CardShape))
+                                }
+                            }
+                            if (layout == PlayerVisualization.SPECTRUM) {
+                                VisualizerCanvas(feed, settings, Modifier.fillMaxWidth().height(if (compact) 40.dp else 60.dp)
+                                    .testTag("player-visual-signal"), mode = VisualizerMode.SPECTRUM, tint = visualTint)
+                            }
+                        }
                     }
                 }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(state.title, style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        if (state.trackFailed) stringResource(R.string.file_error)
-                        else state.artist.ifBlank { stringResource(R.string.unknown_artist) },
-                        color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis
-                    )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(state.title, style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (state.trackFailed) stringResource(R.string.file_error)
+                            else state.artist.ifBlank { stringResource(R.string.unknown_artist) },
+                            color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    val label = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
+                    IconButton({ feedback(); model.favorite(id) }, Modifier.testTag("player-favorite").semantics {
+                        contentDescription = label
+                        selected = favorite
+                    }) {
+                        Text(if (favorite) "♥" else "♡", color = if (favorite) Accent else Ink, fontSize = 26.sp)
+                    }
                 }
-                val label = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
-                IconButton({ feedback(); model.favorite(id) }, Modifier.testTag("player-favorite").semantics {
-                    contentDescription = label
-                    selected = favorite
-                }) {
-                    Text(if (favorite) "♥" else "♡", color = if (favorite) Accent else Ink, fontSize = 26.sp)
-                }
-            }
 
-            if (state.duration > 0) PlayerProgress(state, model)
+                if (state.duration > 0) PlayerProgress(state, model)
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                MediaButton(R.drawable.ic_previous, R.string.previous, state.previous, model::previous)
-                Box(Modifier.size(58.dp).clip(CardShape).background(Panel), contentAlignment = Alignment.Center) {
-                    PlaybackToggle(state, model)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    MediaButton(R.drawable.ic_previous, R.string.previous, state.previous, model::previous)
+                    Box(Modifier.size(58.dp).clip(CardShape).background(Panel), contentAlignment = Alignment.Center) {
+                        PlaybackToggle(state, model)
+                    }
+                    MediaButton(R.drawable.ic_next, R.string.next, state.next, model::next)
                 }
-                MediaButton(R.drawable.ic_next, R.string.next, state.next, model::next)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(state.shuffle, { feedback(); model.shuffle() }, { Text(stringResource(R.string.shuffle)) },
+                        modifier = Modifier.testTag("player-shuffle"))
+                    FilterChip(state.repeat != Player.REPEAT_MODE_OFF, { feedback(); model.repeatMode() },
+                        { Text(stringResource(repeatLabel(state.repeat))) }, modifier = Modifier.testTag("player-repeat"))
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SleepTimerControl(model)
+                    CrossfadeControl(model)
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(state.shuffle, { feedback(); model.shuffle() }, { Text(stringResource(R.string.shuffle)) },
-                    modifier = Modifier.testTag("player-shuffle"))
-                FilterChip(state.repeat != Player.REPEAT_MODE_OFF, { feedback(); model.repeatMode() },
-                    { Text(stringResource(repeatLabel(state.repeat))) }, modifier = Modifier.testTag("player-repeat"))
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SleepTimerControl(model)
-                CrossfadeControl(model)
+        }
+    }
+}
+
+@Composable
+private fun PlayerCover(image: ImageBitmap?, tint: State<Color>, panel: Color, modifier: Modifier) {
+    val motion = LocalAppearance.current.motion
+    Box(modifier.drawWithCache {
+        val gradient = Brush.linearGradient(listOf(tint.value, panel))
+        onDrawBehind { drawRect(gradient) }
+    }) {
+        Crossfade(image, Modifier.fillMaxSize(), tween(motionDuration(240, motion)), label = "Full player cover") { cover ->
+            if (cover != null) Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("♪", color = Ink, fontSize = 66.sp)
             }
         }
     }

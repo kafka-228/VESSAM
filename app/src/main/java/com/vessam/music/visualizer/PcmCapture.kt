@@ -6,14 +6,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 
 internal const val FRAME_SIZE = 1024
-private const val FRAME_PERIOD_NS = 41_666_667L
 
 internal data class AudioFrame(val samples: FloatArray, val sampleRate: Int)
 
 internal class PcmCapture {
     private val active = AtomicReference<Subscription?>()
 
-    fun open(): Subscription = Subscription().also { subscription ->
+    fun open(rate: VisualizerFrameRate = VisualizerFrameRate.FPS_30): Subscription = Subscription(rate.periodNanos).also { subscription ->
         active.getAndSet(subscription)?.close()
     }
 
@@ -32,7 +31,7 @@ internal class PcmCapture {
 
     fun reset() { active.get()?.reset() }
 
-    internal class Subscription {
+    internal class Subscription(private val framePeriod: Long) {
         private val mailbox = Channel<AudioFrame>(Channel.CONFLATED)
         val frames: ReceiveChannel<AudioFrame> = mailbox
         private val samples = FloatArray(FRAME_SIZE)
@@ -56,7 +55,7 @@ internal class PcmCapture {
             }
             if (size == FRAME_SIZE) {
                 mailbox.trySend(AudioFrame(samples.copyOf(), sampleRate))
-                nextFrame = now + FRAME_PERIOD_NS
+                nextFrame = now + framePeriod
                 size = 0
             }
         }

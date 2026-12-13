@@ -138,38 +138,46 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                             if (expanded && lyricsOpen) {
                                 LyricsPage(model, playback) { feedback(); lyricsOpen = false }
                             } else if (expanded && visualizerOpen) {
-                                VisualizerPage(model, playback.playing) { feedback(); visualizerOpen = false }
+                                VisualizerPage(model, playerOpen, playback.audioPlaying) { feedback(); visualizerOpen = false }
                             } else if (expanded) {
-                                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                                    PageTitle(if (equalizerOpen) R.string.equalizer else R.string.now_playing)
-                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton({
-                                            feedback()
-                                            if (equalizerOpen) equalizerOpen = false
-                                            else { playerOpen = false; queueOpen = false }
-                                        }, Modifier.testTag(if (equalizerOpen) "close-equalizer" else "close-player")) {
-                                            Text(stringResource(R.string.back))
-                                        }
-                                        if (!equalizerOpen) {
-                                            TextButton({ feedback(); queueOpen = !queueOpen }, Modifier.testTag("player-queue")) {
-                                                Text(stringResource(if (queueOpen) R.string.now_playing else R.string.queue))
+                                val header: @Composable () -> Unit = {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                                        PageTitle(if (equalizerOpen) R.string.equalizer else R.string.now_playing)
+                                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton({
+                                                feedback()
+                                                if (equalizerOpen) equalizerOpen = false
+                                                else { playerOpen = false; queueOpen = false }
+                                            }, Modifier.testTag(if (equalizerOpen) "close-equalizer" else "close-player")) {
+                                                Text(stringResource(R.string.back))
                                             }
-                                            TextButton({ feedback(); equalizerOpen = true }, Modifier.testTag("open-equalizer")) {
-                                                Text(stringResource(R.string.equalizer))
-                                            }
-                                            TextButton({ feedback(); visualizerOpen = true }, Modifier.testTag("open-visualizer")) {
-                                                Text(stringResource(R.string.visualizer))
-                                            }
-                                            TextButton({ feedback(); lyricsOpen = true }, Modifier.testTag("open-lyrics")) {
-                                                Text(stringResource(R.string.lyrics))
+                                            if (!equalizerOpen) {
+                                                TextButton({ feedback(); queueOpen = !queueOpen }, Modifier.testTag("player-queue")) {
+                                                    Text(stringResource(if (queueOpen) R.string.now_playing else R.string.queue))
+                                                }
+                                                TextButton({ feedback(); equalizerOpen = true }, Modifier.testTag("open-equalizer")) {
+                                                    Text(stringResource(R.string.equalizer))
+                                                }
+                                                TextButton({ feedback(); visualizerOpen = true }, Modifier.testTag("open-visualizer")) {
+                                                    Text(stringResource(R.string.visualizer))
+                                                }
+                                                TextButton({ feedback(); lyricsOpen = true }, Modifier.testTag("open-lyrics")) {
+                                                    Text(stringResource(R.string.lyrics))
+                                                }
                                             }
                                         }
                                     }
-                                    when {
-                                        equalizerOpen -> EqualizerPage(model)
-                                        queueOpen -> Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
-                                        else -> FullPlayer(playback, playback.id in liked, model, art)
+                                }
+                                if (equalizerOpen || queueOpen) {
+                                    Column(Modifier.fillMaxSize()) {
+                                        header()
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                                            if (equalizerOpen) EqualizerPage(model)
+                                            else Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
+                                        }
                                     }
+                                } else {
+                                    FullPlayer(playback, playback.id in liked, model, playerOpen, art, header)
                                 }
                             } else {
                                 AnimatedContent(page, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),

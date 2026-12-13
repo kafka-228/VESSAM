@@ -159,4 +159,9 @@
     <string name="statistics_loading">Загрузка статистики…</string>
     <string name="statistics_unknown_track">Неизвестный трек</string>
     <string name="statistics_chart_value">%1$s · %2$s</string>
+    <string name="visualizer_player_mode">Режим: %1$s ▾</string>
+    <string name="visualizer_effects">Визуальные эффекты</string>
+    <string name="visualizer_glow">Свечение</string>
+    <string name="visualizer_opacity">Непрозрачность</string>
+    <string name="visualizer_fps">%1$d FPS</string>
 </resources>
