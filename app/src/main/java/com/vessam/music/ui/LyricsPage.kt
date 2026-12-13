@@ -2,20 +2,19 @@ package com.vessam.music.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -51,20 +50,19 @@ internal fun LyricsPage(model: MusicViewModel, playback: Transport, back: () -> 
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).testTag("lyrics-page")) {
-        PageTitle(R.string.lyrics)
-        Text(playback.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(back, Modifier.testTag("close-lyrics")) { Text(stringResource(R.string.back)) }
-            TextButton({
+    Column(Modifier.fillMaxSize().padding(horizontal = Pulse.space).testTag("lyrics-page")) {
+        PulseHeader(R.string.lyrics, back, Modifier.testTag("close-lyrics")) {
+            PulseIconButton(stringResource(R.string.lyrics_import), {
                 importingTrack = id
                 importer.launch(arrayOf("*/*"))
-            }, Modifier.testTag("import-lyrics")) { Text(stringResource(R.string.lyrics_import)) }
-            TextButton({
+            }, Modifier.testTag("import-lyrics")) { PulseIcon(R.drawable.ic_pulse_import) }
+            PulseIconButton(stringResource(R.string.lyrics_folder), {
                 folderTrack = id
                 folderPicker.launch(null)
-            }, Modifier.testTag("link-lyrics-folder")) { Text(stringResource(R.string.lyrics_folder)) }
+            }, Modifier.testTag("link-lyrics-folder")) { PulseIcon(R.drawable.ic_pulse_folder) }
         }
+        Text(playback.title, Modifier.padding(bottom = Pulse.smallSpace),
+            style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (errorTrack == id) Text(stringResource(R.string.lyrics_error), color = MaterialTheme.colorScheme.error)
 
         key(id) {
@@ -73,7 +71,7 @@ internal fun LyricsPage(model: MusicViewModel, playback: Transport, back: () -> 
             val document = result.document
             when {
                 result.loading -> Text(stringResource(R.string.lyrics_loading), color = Muted)
-                document == null -> Text(stringResource(R.string.lyrics_empty), color = Muted)
+                document == null -> PulseSection { Text(stringResource(R.string.lyrics_empty), color = Muted) }
                 else -> LyricSheet(model, playback, document)
             }
         }
@@ -97,14 +95,10 @@ private fun ColumnScope.LyricSheet(model: MusicViewModel, playback: Transport, d
         val delayMs = delay.value
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.lyrics_delay, delayMs), Modifier.weight(1f), color = Muted)
-            TextButton(
-                { feedback(); model.adjustLyrics(id, -250) },
-                Modifier.testTag("lyrics-earlier"), enabled = delayMs > -10000
-            ) { Text(stringResource(R.string.lyrics_earlier)) }
-            TextButton(
-                { feedback(); model.adjustLyrics(id, 250) },
-                Modifier.testTag("lyrics-later"), enabled = delayMs < 10000
-            ) { Text(stringResource(R.string.lyrics_later)) }
+            PulseIconButton(stringResource(R.string.lyrics_earlier), { feedback(); model.adjustLyrics(id, -250) },
+                Modifier.testTag("lyrics-earlier"), enabled = delayMs > -10000) { PulseIcon(R.drawable.ic_pulse_minus) }
+            PulseIconButton(stringResource(R.string.lyrics_later), { feedback(); model.adjustLyrics(id, 250) },
+                Modifier.testTag("lyrics-later"), enabled = delayMs < 10000) { PulseIcon(R.drawable.ic_pulse_add) }
         }
         val motion = LocalAppearance.current.motion
         LaunchedEffect(list, current, motion) {
@@ -128,9 +122,12 @@ private fun ColumnScope.LyricSheet(model: MusicViewModel, playback: Transport, d
             } else Modifier
             Text(
                 line.text,
-                Modifier.fillMaxWidth().then(action).testTag("lyric-line-$index").padding(vertical = 6.dp),
+                Modifier.fillMaxWidth()
+                    .then(if (document.synchronized && line.text.isNotBlank()) Modifier.heightIn(min = Pulse.touchTarget) else Modifier)
+                    .clip(CardShape).then(if (highlighted) Modifier.background(Panel) else Modifier)
+                    .then(action).testTag("lyric-line-$index").padding(horizontal = Pulse.smallSpace, vertical = Pulse.smallSpace),
                 color = if (highlighted) Accent else Ink,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Normal
             )
         }

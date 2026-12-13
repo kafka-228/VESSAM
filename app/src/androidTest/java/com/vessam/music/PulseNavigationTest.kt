@@ -1,6 +1,7 @@
 package com.vessam.music
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -26,9 +28,13 @@ import com.vessam.music.appearance.Appearance
 import com.vessam.music.library.LibraryOrder
 import com.vessam.music.ui.LibraryCategories
 import com.vessam.music.ui.PulseNavigation
+import com.vessam.music.ui.PulseSlider
+import com.vessam.music.ui.PulseToggleRow
 import com.vessam.music.ui.VessamTheme
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.platform.testTag
 
 class PulseNavigationTest {
     @get:Rule val ui = createComposeRule()
@@ -79,5 +85,28 @@ class PulseNavigationTest {
         val genre = ui.onNodeWithTag("library-category-GENRE")
         genre.performSemanticsAction(SemanticsActions.OnClick) { it() }
         genre.assertIsSelected()
+    }
+
+    @Test fun pulseSettingsKeepTheirTouchTargetsAndSliderRangeOnCompactScreens() {
+        val enabled = mutableStateOf(false)
+        val gain = mutableFloatStateOf(1f)
+        ui.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                VessamTheme(Appearance()) {
+                    Column(Modifier.requiredWidth(288.dp)) {
+                        PulseToggleRow("Playback haptic feedback", enabled.value, { enabled.value = it },
+                            Modifier.testTag("pulse-toggle"))
+                        PulseSlider(gain.floatValue, { gain.floatValue = it },
+                            Modifier.testTag("pulse-slider"), valueRange = .5f..3f)
+                    }
+                }
+            }
+        }
+        val toggle = ui.onNodeWithTag("pulse-toggle")
+        toggle.performSemanticsAction(SemanticsActions.OnClick) { it() }
+        toggle.assertIsOn()
+        val slider = ui.onNodeWithTag("pulse-slider").assertHeightIsAtLeast(48.dp)
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(2.5f) }
+        ui.runOnIdle { assertEquals(2.5f, gain.floatValue, .001f) }
     }
 }

@@ -9,16 +9,13 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,8 +24,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -45,7 +40,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vessam.music.appearance.PlayerStyle
@@ -290,7 +284,6 @@ private fun PlayerCover(image: ImageBitmap?, tint: State<Color>, panel: Color, m
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlayerProgress(state: Transport, model: MusicViewModel) {
     val position by playbackPosition(state, model)
@@ -298,23 +291,11 @@ private fun PlayerProgress(state: Transport, model: MusicViewModel) {
     val shown = (drag?.let { (it * state.duration).toLong() } ?: position).coerceIn(0L, state.duration)
     val label = stringResource(R.string.position)
     Column {
-        Slider(value = (shown.toFloat() / state.duration).coerceIn(0f, 1f),
-            onValueChange = { drag = it }, onValueChangeFinished = {
+        PulseSlider((shown.toFloat() / state.duration).coerceIn(0f, 1f),
+            { drag = it }, Modifier.testTag("player-seek").semantics { contentDescription = label },
+            onValueChangeFinished = {
                 drag?.let { model.seek((it * state.duration).toLong()) }
                 drag = null
-            }, modifier = Modifier.fillMaxWidth().heightIn(min = Pulse.touchTarget).testTag("player-seek")
-                .semantics { contentDescription = label },
-            thumb = { Box(Modifier.size(12.dp).clip(CircleShape).background(Accent)) },
-            track = { slider ->
-                val accent = Accent
-                val inactive = Muted.copy(alpha = .30f)
-                Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-                    val corner = CornerRadius(size.height / 2)
-                    drawRoundRect(inactive, cornerRadius = corner)
-                    val progress = size.width * slider.value.coerceIn(0f, 1f)
-                    val start = if (layoutDirection == LayoutDirection.Rtl) size.width - progress else 0f
-                    drawRoundRect(accent, topLeft = Offset(start, 0f), size = Size(progress, size.height), cornerRadius = corner)
-                }
             })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             val elapsed = playbackTime(shown)

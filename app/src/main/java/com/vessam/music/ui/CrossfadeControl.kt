@@ -3,7 +3,6 @@ package com.vessam.music.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -30,7 +29,7 @@ internal fun CrossfadePanel(seconds: Int, save: (Int) -> Unit, close: () -> Unit
             Column {
                 Text(if (selected == 0) stringResource(R.string.crossfade_off)
                     else stringResource(R.string.crossfade_seconds, selected), color = Accent)
-                Slider(selected.toFloat(), { selected = it.roundToInt() },
+                PulseSlider(selected.toFloat(), { selected = it.roundToInt() },
                     valueRange = 0f..MAX_CROSSFADE_SECONDS.toFloat(), steps = MAX_CROSSFADE_SECONDS - 1,
                     modifier = Modifier.fillMaxWidth().testTag("crossfade-duration").semantics { contentDescription = title })
             }

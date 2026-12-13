@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +43,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun VisualizerPage(model: MusicViewModel, visible: Boolean, playing: Boolean, close: () -> Unit) {
     val context = LocalContext.current
@@ -60,19 +60,16 @@ internal fun VisualizerPage(model: MusicViewModel, visible: Boolean, playing: Bo
         onDispose { insets?.show(bars) }
     }
 
-    Column(Modifier.fillMaxSize().testTag("visualizer-page").padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(close, Modifier.testTag("close-visualizer")) { Text(stringResource(R.string.back)) }
-            TextButton({ showSettings = !showSettings }, Modifier.testTag("visualizer-settings")) {
-                Text(stringResource(if (showSettings) R.string.visualizer_done else R.string.settings))
-            }
+    Column(Modifier.fillMaxSize().testTag("visualizer-page").padding(horizontal = Pulse.space)) {
+        PulseHeader(R.string.visualizer, close, Modifier.testTag("close-visualizer")) {
+            PulseIconButton(stringResource(R.string.visualizer_effects), { showSettings = true },
+                Modifier.testTag("visualizer-settings")) { PulseIcon(R.drawable.ic_pulse_settings) }
         }
-        if (showSettings) VisualizerOptions(settings, model::setVisualizer)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.padding(bottom = Pulse.smallSpace),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (mode in VisualizerMode.entries) {
-                FilterChip(settings.mode == mode, { model.setVisualizer { it.copy(mode = mode) } },
-                    { Text(stringResource(mode.label())) }, modifier = Modifier.testTag("visualizer-mode-${mode.name}"))
+                PulseChoice(stringResource(mode.label()), settings.mode == mode,
+                    { model.setVisualizer { it.copy(mode = mode) } }, Modifier.testTag("visualizer-mode-${mode.name}"))
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -80,6 +77,13 @@ internal fun VisualizerPage(model: MusicViewModel, visible: Boolean, playing: Bo
             VisualizerStatus(feed, playing)
         }
     }
+    if (showSettings) AlertDialog(
+        onDismissRequest = { showSettings = false }, shape = CardShape, containerColor = Panel,
+        title = { Text(stringResource(R.string.visualizer_effects)) },
+        text = { VisualizerOptions(settings, model::setVisualizer) },
+        confirmButton = { PulseButton(stringResource(R.string.visualizer_done), { showSettings = false }) }
+    )
+
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -89,6 +93,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun VisualizerOptions(
     settings: VisualizerSettings,
@@ -96,11 +101,10 @@ internal fun VisualizerOptions(
     showPalette: Boolean = true
 ) {
     Column(Modifier.heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
-        if (showPalette) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (showPalette) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (color in VisualizerColor.entries) {
                 val label = stringResource(color.label())
-                FilterChip(settings.color == color, { save { it.copy(color = color) } },
-                    { Text(label, color = color.tint()) })
+                PulseChoice(label, settings.color == color, { save { it.copy(color = color) } }, tint = color.tint())
             }
         }
         VisualizerSlider(stringResource(R.string.visualizer_sensitivity), settings.sensitivity, .5f..3f) { value ->
@@ -115,11 +119,10 @@ internal fun VisualizerOptions(
         VisualizerSlider(stringResource(R.string.visualizer_opacity), settings.opacity, 0f..1f) { value ->
             save { it.copy(opacity = value) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (rate in VisualizerFrameRate.entries) {
-                FilterChip(settings.frameRate == rate, { save { it.copy(frameRate = rate) } },
-                    { Text(stringResource(R.string.visualizer_fps, rate.fps)) },
-                    modifier = Modifier.testTag("visualizer-fps-${rate.fps}"))
+                PulseChoice(stringResource(R.string.visualizer_fps, rate.fps), settings.frameRate == rate,
+                    { save { it.copy(frameRate = rate) } }, Modifier.testTag("visualizer-fps-${rate.fps}"))
             }
         }
     }
@@ -130,7 +133,7 @@ private fun VisualizerSlider(label: String, value: Float, range: ClosedFloatingP
     var preview by remember { mutableStateOf<Float?>(null) }
     val shown = preview ?: value
     Text(stringResource(R.string.visualizer_percentage, label, (shown * 100).roundToInt()), color = Muted)
-    Slider(shown, { preview = it }, valueRange = range, onValueChangeFinished = {
+    PulseSlider(shown, { preview = it }, valueRange = range, onValueChangeFinished = {
         preview?.let(save)
         preview = null
     }, modifier = Modifier.semantics { contentDescription = label })

@@ -111,7 +111,7 @@ internal fun PlaylistsPage(model: MusicViewModel, connected: Boolean) {
 
 @Composable
 private fun PlaylistActions(list: Playlist, rename: () -> Unit, delete: () -> Unit) {
-    MoreMenu(R.string.list_actions, R.drawable.ic_pulse_more, Modifier.testTag("playlist-actions-${list.id}")) { close ->
+    MoreMenu(R.string.list_actions, Modifier.testTag("playlist-actions-${list.id}")) { close ->
         MenuAction(R.string.rename, close, action = rename)
         MenuAction(R.string.delete, close, action = delete)
     }
@@ -145,7 +145,7 @@ private fun PlaylistTracks(playlistId: Long, model: MusicViewModel, connected: B
                             color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                MoreMenu(R.string.more, R.drawable.ic_pulse_more, Modifier.testTag("playlist-track-actions-${entry.id}")) { close ->
+                MoreMenu(R.string.more, Modifier.testTag("playlist-track-actions-${entry.id}")) { close ->
                     MenuAction(R.string.add_to_queue, close, connected && track != null) {
                         if (track != null) model.enqueue(track)
                     }

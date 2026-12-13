@@ -175,7 +175,7 @@ private fun LibraryTrackRow(
             Text(track.artist.ifBlank { stringResource(R.string.unknown_artist) }, color = Muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         }
-        MoreMenu(R.string.more, R.drawable.ic_pulse_more) { close ->
+        MoreMenu(R.string.more) { close ->
             MenuAction(if (liked) R.string.remove_favorite else R.string.add_favorite, close, action = favorite)
             MenuAction(R.string.add_to_playlist, close, action = playlist)
             MenuAction(R.string.add_to_queue, close, enabled, enqueue)

@@ -92,7 +92,7 @@ class BackgroundPlaybackTest {
             val original = ui.onNodeWithTag("theme-ORIGINAL")
             original.performScrollTo().activate()
             ui.waitUntil(15000) { runCatching { original.assertIsSelected() }.isSuccess }
-            ui.onNodeWithTag("close-appearance").performScrollTo().activate()
+            ui.onNodeWithTag("close-appearance").activate()
             ui.onNodeWithTag("nav-${R.string.library}").activate()
             ui.waitUntil(15000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("library-search").performTextReplacement("vessam-no-match-${System.nanoTime()}")
@@ -138,7 +138,7 @@ class BackgroundPlaybackTest {
                 playbackCapture.isActive && ui.onAllNodesWithTag("visualizer-status").fetchSemanticsNodes().isEmpty()
             }
             val waveform = ui.onNodeWithTag("visualizer-mode-WAVE")
-            waveform.performScrollTo().activate()
+            waveform.activate()
             ui.waitUntil(15000) { runCatching { waveform.assertIsSelected() }.isSuccess }
             ui.onNodeWithTag("close-visualizer").activate()
             ui.waitUntil(15000) { !playbackCapture.isActive }

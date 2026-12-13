@@ -32,8 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size as DrawSize
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -114,7 +112,6 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
     VessamTheme(collection.active) {
         CompositionLocalProvider(LocalPlayerHaptics provides haptics) {
             val feedback = playerHaptic()
-            val hapticsLabel = stringResource(R.string.player_haptics)
             Surface(color = Background, contentColor = Ink) {
                 SharedTransitionLayout(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                     AnimatedContent(
@@ -143,9 +140,8 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                         fadeOut(tween(motionDuration(Pulse.FastMotionMs, motion)))
                                 }, label = "Player panels") { shown ->
                                     when (shown) {
-                                        PlayerPane.LYRICS -> LyricsPage(model, playback) { feedback(); lyricsOpen = false }
+                                        PlayerPane.LYRICS -> LyricsPage(model, playback) { lyricsOpen = false }
                                         PlayerPane.VISUALIZER -> VisualizerPage(model, playerOpen && pane == shown, playback.audioPlaying) {
-                                            feedback()
                                             visualizerOpen = false
                                         }
                                         PlayerPane.QUEUE, PlayerPane.EQUALIZER -> {
@@ -182,11 +178,9 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                     pageState.SaveableStateProvider(tab) {
                                         Column(Modifier.fillMaxSize()) {
                                             if (tab == R.string.home) HomeHeading { page = R.string.statistics }
-                                            else if (tab != R.string.playlists) PageTitle(when {
-                                                tab == R.string.settings && appearanceOpen -> R.string.theme_editor
-                                                tab == R.string.settings -> R.string.nav_settings
-                                                else -> tab
-                                            })
+                                            else if (tab != R.string.playlists && !(tab == R.string.settings && appearanceOpen)) {
+                                                PageTitle(if (tab == R.string.settings) R.string.nav_settings else tab)
+                                            }
                                             if (tab == R.string.settings && appearanceOpen) {
                                                 AppearancePage(model, collection) { appearanceOpen = false }
                                             } else if (tab == R.string.statistics) {
@@ -195,17 +189,26 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                                 if (granted) HomePage(model, playback.connected) { page = R.string.library }
                                                 else Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
                                             } else if (tab == R.string.settings) {
-                                                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                                                    Text(stringResource(R.string.library_preferences), color = Muted)
-                                                    Categories(order, model::sort)
-                                                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                        Text(stringResource(R.string.player_haptics), Modifier.weight(1f))
-                                                        Switch(haptics, model::setHaptics, Modifier.testTag("settings-haptics").semantics {
-                                                            contentDescription = hapticsLabel
-                                                        })
+                                                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                                                    .padding(bottom = Pulse.space), verticalArrangement = Arrangement.spacedBy(Pulse.space)) {
+                                                    PulseSection {
+                                                        PulseToggleRow(stringResource(R.string.player_haptics), haptics,
+                                                            model::setHaptics, Modifier.testTag("settings-haptics"))
                                                     }
-                                                    TextButton({ appearanceOpen = true }, Modifier.testTag("open-appearance")) {
-                                                        Text(stringResource(R.string.theme_editor))
+                                                    Column(verticalArrangement = Arrangement.spacedBy(Pulse.smallSpace)) {
+                                                        Text(stringResource(R.string.library_preferences), style = MaterialTheme.typography.titleMedium)
+                                                        LibraryCategories(order, model::sort)
+                                                    }
+                                                    Row(Modifier.fillMaxWidth().heightIn(min = Pulse.touchTarget)
+                                                        .clip(CardShape).background(Panel)
+                                                        .testTag("open-appearance").clickable(role = Role.Button) { feedback(); appearanceOpen = true }
+                                                        .padding(Pulse.smallSpace),
+                                                        horizontalArrangement = Arrangement.spacedBy(Pulse.smallSpace),
+                                                        verticalAlignment = Alignment.CenterVertically) {
+                                                        PulseIcon(R.drawable.ic_pulse_palette, tint = Accent)
+                                                        Text(stringResource(R.string.theme_editor), Modifier.weight(1f),
+                                                            style = MaterialTheme.typography.titleSmall)
+                                                        PulseIcon(R.drawable.ic_pulse_forward)
                                                     }
                                                 }
                                             } else if (tab == R.string.playlists) PlaylistsPage(model, playback.connected)
@@ -303,23 +306,6 @@ private fun MiniPlayer(state: Transport, model: MusicViewModel, artworkMotion: M
             val fraction = if (state.duration > 0) (position.value.toFloat() / state.duration).coerceIn(0f, 1f) else 0f
             drawRect(accent, size = DrawSize(size.width * fraction, size.height))
         })
-    }
-}
-
-@Composable
-private fun Categories(order: LibraryOrder, sort: (LibraryOrder) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup().padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (category in LibraryOrder.entries) {
-            val active = category == order
-            Box(Modifier.heightIn(min = 44.dp).clip(CardShape).background(if (active) Panel else Background)
-                .selectable(active, role = Role.Tab) { sort(category) }.padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center) {
-                val label = if (category == LibraryOrder.TITLE) R.string.tracks else category.label()
-                Text(stringResource(label), color = if (active) Accent else Muted,
-                    style = MaterialTheme.typography.labelMedium)
-            }
-        }
     }
 }
 
