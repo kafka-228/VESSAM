@@ -98,11 +98,12 @@ class BackgroundPlaybackTest {
             ui.waitUntil(15000) { ui.onAllNodesWithTag("home-recent").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("open-statistics").activate()
             ui.onNodeWithTag("statistics-page").assertExists()
+            ui.waitUntil(15000) { ui.onAllNodesWithTag("statistics-activity").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("stats-period-DAY").activate()
             ui.onNodeWithTag("stats-period-DAY").assertIsSelected()
             ui.onNodeWithTag("reset-statistics").activate()
             ui.onNodeWithTag("confirm-reset-statistics").assertExists()
-            ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            ui.onNodeWithTag("cancel-reset-statistics").activate()
             ui.onNodeWithTag("confirm-reset-statistics").assertDoesNotExist()
             ui.onNodeWithTag("nav-${R.string.home}").activate()
             ui.onNodeWithTag("open-player").activate()

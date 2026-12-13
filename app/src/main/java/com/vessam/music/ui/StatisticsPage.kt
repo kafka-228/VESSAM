@@ -125,7 +125,11 @@ internal fun StatisticsPage(model: MusicViewModel) {
                 }
             }, Modifier.testTag("confirm-reset-statistics")) { Text(stringResource(R.string.statistics_reset)) }
         },
-        dismissButton = { TextButton({ confirmation = false }) { Text(stringResource(R.string.cancel)) } }
+        dismissButton = {
+            TextButton({ confirmation = false }, Modifier.testTag("cancel-reset-statistics")) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
     )
 }
 
@@ -164,7 +168,7 @@ private fun ActivityChart(summary: StatisticsSummary, period: StatisticsPeriod, 
             if (period == StatisticsPeriod.ALL && start != last) "$start–$last" else start
         }
     }
-    Column(Modifier.fillMaxWidth().clip(CardShape).background(Panel).padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("statistics-activity").clip(CardShape).background(Panel).padding(12.dp)) {
         StatisticsHeading(R.string.statistics_activity)
         Text(stringResource(R.string.statistics_chart_value, labels[index],
             DateUtils.formatElapsedTime(summary.activity[index] / 1000)), color = Muted)
