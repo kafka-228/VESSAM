@@ -13,25 +13,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.vessam.music.MusicViewModel
 import com.vessam.music.R
 import com.vessam.music.playback.MAX_CROSSFADE_SECONDS
 import kotlin.math.roundToInt
 
 @Composable
-internal fun CrossfadeControl(model: MusicViewModel) {
-    val seconds by model.crossfadeSeconds.collectAsStateWithLifecycle()
-    var open by rememberSaveable { mutableStateOf(false) }
-    var selected by rememberSaveable { mutableIntStateOf(0) }
+internal fun CrossfadePanel(seconds: Int, save: (Int) -> Unit, close: () -> Unit) {
+    var selected by rememberSaveable { mutableIntStateOf(seconds) }
     val feedback = playerHaptic()
     val title = stringResource(R.string.crossfade)
-    TextButton(onClick = { feedback(); selected = seconds; open = true }, modifier = Modifier.testTag("open-crossfade")) {
-        Text(if (seconds == 0) title else stringResource(R.string.crossfade_active, seconds))
-    }
-    if (!open) return
     AlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = close,
+        shape = CardShape, containerColor = Panel,
         title = { Text(title) },
         text = {
             Column {
@@ -43,9 +36,9 @@ internal fun CrossfadeControl(model: MusicViewModel) {
             }
         },
         confirmButton = {
-            TextButton({ feedback(); model.setCrossfade(selected); open = false },
+            TextButton({ feedback(); save(selected); close() },
                 Modifier.testTag("save-crossfade")) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.cancel)) } }
+        dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } }
     )
 }

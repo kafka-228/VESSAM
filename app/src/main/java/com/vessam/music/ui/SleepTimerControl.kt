@@ -25,34 +25,32 @@ import com.vessam.music.playback.secondsRemaining
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun SleepTimerControl(model: MusicViewModel) {
-    val deadline by model.sleepDeadline.collectAsStateWithLifecycle()
-    var open by rememberSaveable { mutableStateOf(false) }
-    var minutes by rememberSaveable { mutableStateOf("30") }
-    var error by rememberSaveable { mutableStateOf(false) }
-    var pending by remember { mutableStateOf(false) }
+internal fun sleepTimerCountdown(deadline: Long?): String? {
     val owner = LocalLifecycleOwner.current
-    val currentDeadline = deadline
-    var remaining by remember(currentDeadline) {
-        mutableLongStateOf(currentDeadline?.let { secondsRemaining(it, SystemClock.elapsedRealtime()) } ?: 0)
+    var remaining by remember(deadline) {
+        mutableLongStateOf(deadline?.let { secondsRemaining(it, SystemClock.elapsedRealtime()) } ?: 0)
     }
-    LaunchedEffect(owner, currentDeadline) {
-        if (currentDeadline != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+    LaunchedEffect(owner, deadline) {
+        if (deadline != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             do {
                 val now = SystemClock.elapsedRealtime()
-                remaining = secondsRemaining(currentDeadline, now)
-                if (remaining > 0) delay(((currentDeadline - now) % 1000).takeIf { it > 0 } ?: 1000)
+                remaining = secondsRemaining(deadline, now)
+                if (remaining > 0) delay(((deadline - now) % 1000).takeIf { it > 0 } ?: 1000)
             } while (remaining > 0)
         }
     }
+    return deadline?.let { stringResource(R.string.sleep_timer_remaining, playbackTime(remaining * 1000L)) }
+}
+
+@Composable
+internal fun SleepTimerPanel(model: MusicViewModel, close: () -> Unit) {
+    val deadline by model.sleepDeadline.collectAsStateWithLifecycle()
+    val countdown = sleepTimerCountdown(deadline)
+    var minutes by rememberSaveable { mutableStateOf("30") }
+    var error by rememberSaveable { mutableStateOf(false) }
+    var pending by remember { mutableStateOf(false) }
     val feedback = playerHaptic()
     val title = stringResource(R.string.sleep_timer)
-    val countdown = stringResource(R.string.sleep_timer_remaining, playbackTime(remaining * 1000L))
-    TextButton({ feedback(); error = false; open = true }, Modifier.testTag("open-sleep-timer")) {
-        Text(if (currentDeadline == null) title else countdown)
-    }
-    if (!open) return
-
     val entered = minutes.toIntOrNull()?.takeIf { it in 1..MAX_SLEEP_SECONDS / 60 }
     val apply: (Int) -> Unit = { seconds ->
         feedback()
@@ -60,15 +58,16 @@ internal fun SleepTimerControl(model: MusicViewModel) {
         pending = true
         model.setSleepTimer(seconds) { success ->
             pending = false
-            if (success) open = false else error = true
+            if (success) close() else error = true
         }
     }
     AlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = close,
+        shape = CardShape, containerColor = Panel,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (currentDeadline != null) Text(countdown, Modifier.testTag("sleep-timer-active"), color = Accent)
+                if (countdown != null) Text(countdown, Modifier.testTag("sleep-timer-active"), color = Accent)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (preset in listOf(15, 30, 60)) {
                         FilterChip(minutes.toIntOrNull() == preset, { minutes = preset.toString() },
@@ -80,7 +79,7 @@ internal fun SleepTimerControl(model: MusicViewModel) {
                     label = { Text(stringResource(R.string.sleep_minutes)) },
                     supportingText = { Text(stringResource(R.string.sleep_minutes_range, MAX_SLEEP_SECONDS / 60)) },
                     modifier = Modifier.fillMaxWidth().testTag("sleep-timer-minutes"))
-                if (currentDeadline != null) {
+                if (deadline != null) {
                     TextButton({ apply(0) }, Modifier.testTag("cancel-sleep-timer"), enabled = !pending) {
                         Text(stringResource(R.string.sleep_disable))
                     }
@@ -91,9 +90,9 @@ internal fun SleepTimerControl(model: MusicViewModel) {
         confirmButton = {
             TextButton({ entered?.let { apply(it * 60) } }, Modifier.testTag("start-sleep-timer"),
                 enabled = entered != null && !pending) {
-                Text(stringResource(if (currentDeadline == null) R.string.sleep_start else R.string.sleep_restart))
+                Text(stringResource(if (deadline == null) R.string.sleep_start else R.string.sleep_restart))
             }
         },
-        dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.back)) } }
+        dismissButton = { TextButton(close) { Text(stringResource(R.string.back)) } }
     )
 }

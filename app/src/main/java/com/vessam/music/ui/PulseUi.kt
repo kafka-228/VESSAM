@@ -119,8 +119,8 @@ internal fun PulseIconButton(
 }
 
 @Composable
-internal fun PulseIcon(@DrawableRes icon: Int, modifier: Modifier = Modifier) {
-    Icon(painterResource(icon), contentDescription = null, modifier = modifier.size(Pulse.iconSize), tint = Ink)
+internal fun PulseIcon(@DrawableRes icon: Int, modifier: Modifier = Modifier, tint: Color = Ink) {
+    Icon(painterResource(icon), contentDescription = null, modifier = modifier.size(Pulse.iconSize), tint = tint)
 }
 
 private data class PulseDestination(

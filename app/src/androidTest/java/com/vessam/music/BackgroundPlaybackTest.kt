@@ -113,7 +113,7 @@ class BackgroundPlaybackTest {
             ui.onNodeWithTag("confirm-reset-statistics").assertDoesNotExist()
             ui.onNodeWithTag("nav-${R.string.home}").activate()
             ui.onNodeWithTag("open-player").activate()
-            ui.onNodeWithTag("open-equalizer").performScrollTo().activate()
+            ui.onNodeWithTag("open-equalizer").activate()
             ui.onNodeWithTag("equalizer-page").assertExists()
             ui.waitUntil(15000) { EqualizerStatus.state.value != EqualizerState.Waiting }
             if (EqualizerStatus.state.value is EqualizerState.Ready) {
@@ -127,7 +127,7 @@ class BackgroundPlaybackTest {
                 ui.onNodeWithTag("eq-status").assertExists()
             }
             ui.onNodeWithTag("close-equalizer").activate()
-            ui.onNodeWithTag("open-visualizer").performScrollTo().activate()
+            ui.onNodeWithTag("open-visualizer").activate()
             ui.onNodeWithTag("visualizer-page").assertExists()
             ui.waitUntil(15000) {
                 playbackCapture.isActive && ui.onAllNodesWithTag("visualizer-status").fetchSemanticsNodes().isEmpty()
@@ -146,7 +146,7 @@ class BackgroundPlaybackTest {
             ui.onNodeWithTag("player-atmosphere").assertExists()
             chooseVisualization("PURE_SOUND")
             ui.waitUntil(15000) { ui.onAllNodesWithTag("visualizer-status").fetchSemanticsNodes().isEmpty() }
-            ui.onNodeWithTag("player-visualization-settings").performScrollTo().activate()
+            openPlayerMenuItem("player-visualization-settings")
             val fps60 = ui.onNodeWithTag("visualizer-fps-60")
             fps60.performScrollTo().activate()
             ui.waitUntil(15000) { runCatching { fps60.assertIsSelected() }.isSuccess }
@@ -163,15 +163,15 @@ class BackgroundPlaybackTest {
             chooseVisualization("CLASSIC")
             ui.waitUntil(15000) { !playbackCapture.isActive }
             val like = ui.onNodeWithTag("player-favorite")
-            like.performScrollTo().activate()
+            like.activate()
             ui.waitUntil(15000) { runCatching { like.assertIsSelected() }.isSuccess }
             like.activate()
             val shuffle = ui.onNodeWithTag("player-shuffle")
-            shuffle.performScrollTo().activate()
+            shuffle.activate()
             awaitController(remote, "Shuffle must change from the full player") { it.shuffleModeEnabled }
             shuffle.activate()
             val repeat = ui.onNodeWithTag("player-repeat")
-            repeat.performScrollTo().activate()
+            repeat.activate()
             awaitController(remote, "Repeat must change from the full player") { it.repeatMode == Player.REPEAT_MODE_ALL }
             repeat.activate()
             awaitController(remote, "Repeat one must follow repeat all") { it.repeatMode == Player.REPEAT_MODE_ONE }
@@ -179,32 +179,31 @@ class BackgroundPlaybackTest {
             awaitController(remote, "Repeat and shuffle must return to off") {
                 it.repeatMode == Player.REPEAT_MODE_OFF && !it.shuffleModeEnabled
             }
-            ui.onNodeWithTag("player-seek").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(.25f) }
+            ui.onNodeWithTag("player-seek").performSemanticsAction(SemanticsActions.SetProgress) { it(.25f) }
             awaitController(remote, "Seeking from the full player must advance the track") { it.currentPosition in 29_000..45_000 }
-            val sleep = ui.onNodeWithTag("open-sleep-timer")
-            sleep.performScrollTo().activate()
+            openPlayerMenuItem("open-sleep-timer")
             ui.onNodeWithTag("start-sleep-timer").activate()
             ui.waitUntil(15000) {
                 SleepTimerStatus.deadline.value != null &&
                     ui.onAllNodesWithTag("start-sleep-timer").fetchSemanticsNodes().isEmpty()
             }
-            sleep.performScrollTo().activate()
+            openPlayerMenuItem("open-sleep-timer")
             ui.onNodeWithTag("sleep-timer-active").assertExists()
             ui.onNodeWithTag("cancel-sleep-timer").activate()
             ui.waitUntil(15000) { SleepTimerStatus.deadline.value == null }
-            ui.onNodeWithTag("open-crossfade").performScrollTo().activate()
+            openPlayerMenuItem("open-crossfade")
             val duration = ui.onNodeWithTag("crossfade-duration")
             duration.performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
             ui.onNodeWithTag("save-crossfade").activate()
             val model = ui.runOnIdle { ViewModelProvider(ui.activity)[MusicViewModel::class.java] }
             ui.waitUntil(15000) { model.crossfadeSeconds.value == 4 }
-            ui.onNodeWithTag("open-crossfade").performScrollTo().activate()
+            openPlayerMenuItem("open-crossfade")
             duration.performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
             ui.onNodeWithTag("save-crossfade").activate()
             ui.waitUntil(15000) { model.crossfadeSeconds.value == 0 }
-            ui.onNodeWithTag("player-queue").performScrollTo().activate()
+            ui.onNodeWithTag("player-queue").activate()
             ui.onNodeWithTag("queue-page").assertExists()
-            ui.onNodeWithTag("player-queue").performScrollTo().activate()
+            ui.onNodeWithTag("close-queue").activate()
             chooseVisualization("ORBIT")
             ui.waitUntil(15000) { playbackCapture.isActive }
             ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
@@ -264,8 +263,13 @@ class BackgroundPlaybackTest {
         }
     }
 
+    private fun openPlayerMenuItem(tag: String) {
+        ui.onNodeWithTag("player-menu").activate()
+        ui.onNodeWithTag(tag).performScrollTo().activate()
+    }
+
     private fun chooseVisualization(mode: String) {
-        ui.onNodeWithTag("choose-player-visualization").performScrollTo().activate()
+        openPlayerMenuItem("choose-player-visualization")
         ui.onNodeWithTag("select-player-layout-$mode").activate()
         ui.waitUntil(15000) { ui.onAllNodesWithTag("player-layout-$mode").fetchSemanticsNodes().isNotEmpty() }
     }

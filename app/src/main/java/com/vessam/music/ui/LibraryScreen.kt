@@ -73,6 +73,8 @@ private fun LibraryOrder.label() = when (this) {
     LibraryOrder.GENRE -> R.string.genre
 }
 
+private enum class PlayerPane { PLAYER, QUEUE, EQUALIZER, VISUALIZER, LYRICS }
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolean, request: () -> Unit) {
@@ -130,49 +132,49 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                         val art = if (motion > 0) Modifier.sharedBounds(rememberSharedContentState("player-artwork"), this,
                             boundsTransform = { _, _ -> tween(motionDuration(330, motion)) }) else Modifier
                         Column(Modifier.fillMaxSize()) {
-                            if (expanded && lyricsOpen) {
-                                LyricsPage(model, playback) { feedback(); lyricsOpen = false }
-                            } else if (expanded && visualizerOpen) {
-                                VisualizerPage(model, playerOpen, playback.audioPlaying) { feedback(); visualizerOpen = false }
-                            } else if (expanded) {
-                                val header: @Composable () -> Unit = {
-                                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                                        PageTitle(if (equalizerOpen) R.string.equalizer else R.string.now_playing)
-                                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            TextButton({
-                                                feedback()
-                                                if (equalizerOpen) equalizerOpen = false
-                                                else { playerOpen = false; queueOpen = false }
-                                            }, Modifier.testTag(if (equalizerOpen) "close-equalizer" else "close-player")) {
-                                                Text(stringResource(R.string.back))
-                                            }
-                                            if (!equalizerOpen) {
-                                                TextButton({ feedback(); queueOpen = !queueOpen }, Modifier.testTag("player-queue")) {
-                                                    Text(stringResource(if (queueOpen) R.string.now_playing else R.string.queue))
-                                                }
-                                                TextButton({ feedback(); equalizerOpen = true }, Modifier.testTag("open-equalizer")) {
-                                                    Text(stringResource(R.string.equalizer))
-                                                }
-                                                TextButton({ feedback(); visualizerOpen = true }, Modifier.testTag("open-visualizer")) {
-                                                    Text(stringResource(R.string.visualizer))
-                                                }
-                                                TextButton({ feedback(); lyricsOpen = true }, Modifier.testTag("open-lyrics")) {
-                                                    Text(stringResource(R.string.lyrics))
-                                                }
-                                            }
-                                        }
-                                    }
+                            if (expanded) {
+                                val pane = when {
+                                    lyricsOpen -> PlayerPane.LYRICS
+                                    visualizerOpen -> PlayerPane.VISUALIZER
+                                    equalizerOpen -> PlayerPane.EQUALIZER
+                                    queueOpen -> PlayerPane.QUEUE
+                                    else -> PlayerPane.PLAYER
                                 }
-                                if (equalizerOpen || queueOpen) {
-                                    Column(Modifier.fillMaxSize()) {
-                                        header()
-                                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                                            if (equalizerOpen) EqualizerPage(model)
-                                            else Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
+                                AnimatedContent(pane, Modifier.fillMaxSize(), transitionSpec = {
+                                    fadeIn(tween(motionDuration(Pulse.PageMotionMs, motion))) togetherWith
+                                        fadeOut(tween(motionDuration(Pulse.FastMotionMs, motion)))
+                                }, label = "Player panels") { shown ->
+                                    when (shown) {
+                                        PlayerPane.LYRICS -> LyricsPage(model, playback) { feedback(); lyricsOpen = false }
+                                        PlayerPane.VISUALIZER -> VisualizerPage(model, playerOpen && pane == shown, playback.audioPlaying) {
+                                            feedback()
+                                            visualizerOpen = false
                                         }
+                                        PlayerPane.QUEUE, PlayerPane.EQUALIZER -> {
+                                            val equalizer = shown == PlayerPane.EQUALIZER
+                                            Column(Modifier.fillMaxSize().padding(horizontal = Pulse.space)) {
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                    PulseIconButton(stringResource(R.string.back), {
+                                                        feedback()
+                                                        if (equalizer) equalizerOpen = false else queueOpen = false
+                                                    }, Modifier.testTag(if (equalizer) "close-equalizer" else "close-queue")) {
+                                                        PulseIcon(R.drawable.ic_pulse_back)
+                                                    }
+                                                    Box(Modifier.weight(1f)) {
+                                                        PageTitle(if (equalizer) R.string.equalizer else R.string.queue)
+                                                    }
+                                                }
+                                                if (equalizer) EqualizerPage(model)
+                                                else Column(Modifier.testTag("queue-page")) { QueuePage(model, playback) }
+                                            }
+                                        }
+                                        PlayerPane.PLAYER -> FullPlayer(playback, playback.id in liked, model, playerOpen && pane == shown, art,
+                                            collapse = { playerOpen = false },
+                                            openQueue = { queueOpen = true },
+                                            openVisualizer = { visualizerOpen = true },
+                                            openEqualizer = { equalizerOpen = true },
+                                            openLyrics = { lyricsOpen = true })
                                     }
-                                } else {
-                                    FullPlayer(playback, playback.id in liked, model, playerOpen, art, header)
                                 }
                             } else {
                                 AnimatedContent(page, Modifier.weight(1f).fillMaxWidth().padding(horizontal = Pulse.space),
@@ -425,14 +427,14 @@ internal fun playbackPosition(state: Transport, model: MusicViewModel, intervalM
 }
 
 @Composable
-internal fun PlaybackToggle(state: Transport, model: MusicViewModel) {
+internal fun PlaybackToggle(state: Transport, model: MusicViewModel, tint: Color = Ink) {
     val playing = state.playing && !state.trackFailed
     val feedback = playerHaptic()
     val motion = LocalAppearance.current.motion
     val label = stringResource(if (playing) R.string.pause else R.string.play)
     PulseIconButton(label, onClick = { feedback(); model.toggle() }) {
         Crossfade(playing, animationSpec = tween(motionDuration(Pulse.FastMotionMs, motion)), label = "Play pause icon") { showPause ->
-            PulseIcon(if (showPause) R.drawable.ic_pause else R.drawable.ic_play)
+            PulseIcon(if (showPause) R.drawable.ic_pause else R.drawable.ic_play, tint = tint)
         }
     }
 }

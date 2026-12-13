@@ -1,0 +1,142 @@
+package com.vessam.music.ui
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vessam.music.MusicViewModel
+import com.vessam.music.R
+import com.vessam.music.visualizer.PlayerVisualization
+import com.vessam.music.visualizer.VisualizerSettings
+
+private enum class PlayerPanel { MODE, EFFECTS, CROSSFADE, SLEEP }
+
+@Composable
+internal fun PlayerTopBar(model: MusicViewModel, settings: VisualizerSettings, collapse: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var panel by rememberSaveable { mutableStateOf<PlayerPanel?>(null) }
+    val crossfade by model.crossfadeSeconds.collectAsStateWithLifecycle()
+    val feedback = playerHaptic()
+    val showPanel: (PlayerPanel) -> Unit = {
+        feedback()
+        menu = false
+        panel = it
+    }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        PulseIconButton(stringResource(R.string.player_collapse), { feedback(); collapse() },
+            Modifier.testTag("close-player")) {
+            PulseIcon(R.drawable.ic_pulse_collapse)
+        }
+        Text(stringResource(R.string.app_name), Modifier.weight(1f).wrapContentWidth(Alignment.CenterHorizontally),
+            style = MaterialTheme.typography.titleSmall, letterSpacing = 3.sp, maxLines = 1,
+            softWrap = false, overflow = TextOverflow.Ellipsis, color = Ink)
+        Box {
+            PulseIconButton(stringResource(R.string.player_menu), { feedback(); menu = true },
+                Modifier.testTag("player-menu")) {
+                PulseIcon(R.drawable.ic_pulse_more)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Panel, shape = CardShape) {
+                val deadline by model.sleepDeadline.collectAsStateWithLifecycle()
+                PlayerMenuItem(stringResource(R.string.visualizer_player_mode, settings.playerMode.title),
+                    R.drawable.ic_pulse_visualizer, "choose-player-visualization") { showPanel(PlayerPanel.MODE) }
+                PlayerMenuItem(stringResource(R.string.visualizer_effects),
+                    R.drawable.ic_pulse_equalizer, "player-visualization-settings") { showPanel(PlayerPanel.EFFECTS) }
+                val fadeLabel = if (crossfade == 0) stringResource(R.string.crossfade)
+                    else stringResource(R.string.crossfade_active, crossfade)
+                PlayerMenuItem(fadeLabel, R.drawable.ic_pulse_crossfade, "open-crossfade") { showPanel(PlayerPanel.CROSSFADE) }
+                PlayerMenuItem(sleepTimerCountdown(deadline) ?: stringResource(R.string.sleep_timer),
+                    R.drawable.ic_pulse_timer, "open-sleep-timer") { showPanel(PlayerPanel.SLEEP) }
+            }
+        }
+    }
+    val shownPanel = panel
+    val close = { if (panel == shownPanel) panel = null }
+    when (shownPanel) {
+        PlayerPanel.MODE -> AlertDialog(
+            onDismissRequest = close, shape = CardShape, containerColor = Panel,
+            title = { Text(stringResource(R.string.player_visual_mode)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (mode in PlayerVisualization.entries) {
+                        val active = mode == settings.playerMode
+                        DropdownMenuItem(
+                            text = { Text(mode.title, color = if (active) Accent else Ink) },
+                            onClick = {
+                                feedback()
+                                model.setVisualizer { it.copy(playerMode = mode) }
+                                close()
+                            }, modifier = Modifier.testTag("select-player-layout-${mode.name}").semantics { selected = active }
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } }
+        )
+        PlayerPanel.EFFECTS -> AlertDialog(
+            onDismissRequest = close, shape = CardShape, containerColor = Panel,
+            title = { Text(stringResource(R.string.visualizer_effects)) },
+            text = { VisualizerOptions(settings, model::setVisualizer, showPalette = false) },
+            confirmButton = {
+                TextButton(close, Modifier.testTag("close-player-visualization-settings")) {
+                    Text(stringResource(R.string.visualizer_done))
+                }
+            }
+        )
+        PlayerPanel.CROSSFADE -> CrossfadePanel(crossfade, model::setCrossfade, close)
+        PlayerPanel.SLEEP -> SleepTimerPanel(model, close)
+        null -> Unit
+    }
+}
+
+@Composable
+private fun PlayerMenuItem(label: String, @DrawableRes icon: Int, tag: String, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, onClick = onClick, leadingIcon = { PulseIcon(icon) },
+        modifier = Modifier.heightIn(min = Pulse.touchTarget).testTag(tag))
+}
+
+@Composable
+internal fun PlayerTools(openQueue: () -> Unit, openVisualizer: () -> Unit, openEqualizer: () -> Unit, openLyrics: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(CardShape).background(Panel).testTag("player-tools"),
+        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        PlayerTool(R.string.queue, R.drawable.ic_pulse_queue, "player-queue", openQueue)
+        PlayerTool(R.string.visualizer, R.drawable.ic_pulse_visualizer, "open-visualizer", openVisualizer)
+        PlayerTool(R.string.equalizer, R.drawable.ic_pulse_equalizer, "open-equalizer", openEqualizer)
+        PlayerTool(R.string.lyrics, R.drawable.ic_pulse_lyrics, "open-lyrics", openLyrics)
+    }
+}
+
+@Composable
+private fun PlayerTool(@StringRes label: Int, @DrawableRes icon: Int, tag: String, open: () -> Unit) {
+    val feedback = playerHaptic()
+    PulseIconButton(stringResource(label), { feedback(); open() }, Modifier.testTag(tag)) { PulseIcon(icon) }
+}
+
+private val PlayerVisualization.title get() = when (this) {
+    PlayerVisualization.CLASSIC -> "Classic"
+    PlayerVisualization.SPECTRUM -> "Spectrum"
+    PlayerVisualization.ORBIT -> "Orbit"
+    PlayerVisualization.ATMOSPHERE -> "Atmosphere"
+    PlayerVisualization.PURE_SOUND -> "Pure Sound"
+}

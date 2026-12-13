@@ -6,19 +6,17 @@ import androidx.core.graphics.get
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -29,6 +27,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vessam.music.appearance.PlayerStyle
@@ -93,7 +96,11 @@ internal fun FullPlayer(
     model: MusicViewModel,
     visible: Boolean,
     artworkMotion: Modifier,
-    header: @Composable () -> Unit
+    collapse: () -> Unit,
+    openQueue: () -> Unit,
+    openVisualizer: () -> Unit,
+    openEqualizer: () -> Unit,
+    openLyrics: () -> Unit
 ) {
     val id = state.id ?: return
     val resolver = LocalContext.current.contentResolver
@@ -142,73 +149,125 @@ internal fun FullPlayer(
             VisualizerCanvas(feed, settings, Modifier.matchParentSize().graphicsLayer { alpha = atmosphereAlpha }
                 .testTag("player-atmosphere"), mode = VisualizerMode.PULSE, tint = visualTint, ambient = true)
         }
-        Column(Modifier.fillMaxSize()) {
-            header()
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 14.dp)) {
-                PlayerVisualizationControls(settings, model::setVisualizer)
-                Box(artworkMotion.widthIn(max = if (compact) 176.dp else 336.dp).fillMaxWidth(.9f)
-                    .animateContentSize(tween(visualDuration))) {
-                    transition.Crossfade(animationSpec = tween(visualDuration)) { layout ->
-                        Column(Modifier.fillMaxWidth().testTag("player-layout-${layout.name}")) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                                when (layout) {
-                                    PlayerVisualization.PURE_SOUND -> {
-                                        VisualizerCanvas(feed, settings, Modifier.fillMaxSize().testTag("player-visual-signal"), tint = visualTint)
-                                        VisualizerStatus(feed, state.audioPlaying, Modifier.padding(12.dp))
+        PlayerDeck(
+            header = { PlayerTopBar(model, settings, collapse) },
+            artwork = {
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (maxHeight > 0.dp) {
+                        val spectrumHeight = (maxHeight * .18f).coerceAtMost(44.dp)
+                        val coverLimit = if (compact) 208.dp else 360.dp
+                        val availableWidth = maxWidth
+                        val availableHeight = maxHeight
+                        Box(artworkMotion.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            transition.Crossfade(animationSpec = tween(visualDuration)) { layout ->
+                                val spectrum = layout == PlayerVisualization.SPECTRUM
+                                val coverSize = minOf(coverLimit, availableWidth,
+                                    availableHeight - if (spectrum) spectrumHeight else 0.dp)
+                                Column(Modifier.width(coverSize).testTag("player-layout-${layout.name}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(Modifier.size(coverSize), contentAlignment = Alignment.Center) {
+                                        when (layout) {
+                                            PlayerVisualization.PURE_SOUND -> {
+                                                VisualizerCanvas(feed, settings,
+                                                    Modifier.fillMaxSize().testTag("player-visual-signal"), tint = visualTint)
+                                                if (coverSize >= 96.dp) VisualizerStatus(feed, state.audioPlaying,
+                                                    Modifier.padding(Pulse.smallSpace))
+                                            }
+                                            PlayerVisualization.ORBIT -> {
+                                                VisualizerCanvas(feed, settings,
+                                                    Modifier.fillMaxSize().testTag("player-visual-signal"),
+                                                    mode = VisualizerMode.CIRCLE, tint = visualTint, ringRadius = .35f)
+                                                PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize(.68f).clip(CircleShape))
+                                            }
+                                            else -> PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize().clip(CardShape))
+                                        }
                                     }
-                                    PlayerVisualization.ORBIT -> {
-                                        VisualizerCanvas(feed, settings, Modifier.fillMaxSize().testTag("player-visual-signal"),
-                                            mode = VisualizerMode.CIRCLE, tint = visualTint, ringRadius = .35f)
-                                        PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize(.68f).clip(CircleShape))
+                                    if (spectrum) {
+                                        VisualizerCanvas(feed, settings, Modifier.fillMaxWidth().height(spectrumHeight)
+                                            .testTag("player-visual-signal"), mode = VisualizerMode.SPECTRUM, tint = visualTint)
                                     }
-                                    else -> PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize().clip(CardShape))
                                 }
-                            }
-                            if (layout == PlayerVisualization.SPECTRUM) {
-                                VisualizerCanvas(feed, settings, Modifier.fillMaxWidth().height(if (compact) 40.dp else 60.dp)
-                                    .testTag("player-visual-signal"), mode = VisualizerMode.SPECTRUM, tint = visualTint)
                             }
                         }
                     }
                 }
+            },
+            details = {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(state.title, style = MaterialTheme.typography.headlineSmall,
-                            maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (state.trackFailed) stringResource(R.string.file_error)
+                        Text(state.title, style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (state.trackFailed) stringResource(R.string.file_error)
                             else state.artist.ifBlank { stringResource(R.string.unknown_artist) },
-                            color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis
-                        )
+                            color = Muted, style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     val label = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
-                    IconButton({ feedback(); model.favorite(id) }, Modifier.testTag("player-favorite").semantics {
-                        contentDescription = label
-                        selected = favorite
-                    }) {
-                        Text(if (favorite) "♥" else "♡", color = if (favorite) Accent else Ink, fontSize = 26.sp)
+                    PulseIconButton(label, { feedback(); model.favorite(id) },
+                        Modifier.testTag("player-favorite").semantics { selected = favorite }) {
+                        PulseIcon(if (favorite) R.drawable.ic_pulse_heart_filled else R.drawable.ic_pulse_heart,
+                            tint = if (favorite) Accent else Ink)
                     }
                 }
-
-                if (state.duration > 0) PlayerProgress(state, model)
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    MediaButton(R.drawable.ic_previous, R.string.previous, state.previous, model::previous)
-                    Box(Modifier.size(58.dp).clip(CardShape).background(Panel), contentAlignment = Alignment.Center) {
-                        PlaybackToggle(state, model)
+            },
+            transport = {
+                Column(Modifier.fillMaxWidth().testTag("player-transport"),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (state.duration > 0) PlayerProgress(state, model)
+                    Row(Modifier.widthIn(max = 360.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        PulseIconButton(stringResource(R.string.shuffle), { feedback(); model.shuffle() },
+                            Modifier.testTag("player-shuffle").semantics { selected = state.shuffle }) {
+                            PulseIcon(R.drawable.ic_pulse_shuffle, tint = if (state.shuffle) Accent else Ink)
+                        }
+                        MediaButton(R.drawable.ic_previous, R.string.previous, state.previous, model::previous)
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
+                            PlaybackToggle(state, model, MaterialTheme.colorScheme.onPrimary)
+                        }
+                        MediaButton(R.drawable.ic_next, R.string.next, state.next, model::next)
+                        PulseIconButton(stringResource(repeatLabel(state.repeat)), { feedback(); model.repeatMode() },
+                            Modifier.testTag("player-repeat").semantics { selected = state.repeat != Player.REPEAT_MODE_OFF }) {
+                            PulseIcon(if (state.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_pulse_repeat_one else R.drawable.ic_pulse_repeat,
+                                tint = if (state.repeat != Player.REPEAT_MODE_OFF) Accent else Ink)
+                        }
                     }
-                    MediaButton(R.drawable.ic_next, R.string.next, state.next, model::next)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(state.shuffle, { feedback(); model.shuffle() }, { Text(stringResource(R.string.shuffle)) },
-                        modifier = Modifier.testTag("player-shuffle"))
-                    FilterChip(state.repeat != Player.REPEAT_MODE_OFF, { feedback(); model.repeatMode() },
-                        { Text(stringResource(repeatLabel(state.repeat))) }, modifier = Modifier.testTag("player-repeat"))
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SleepTimerControl(model)
-                    CrossfadeControl(model)
+            },
+            tools = { PlayerTools(openQueue, openVisualizer, openEqualizer, openLyrics) }
+        )
+    }
+}
+
+@Composable
+internal fun PlayerDeck(
+    header: @Composable () -> Unit,
+    artwork: @Composable () -> Unit,
+    details: @Composable () -> Unit,
+    transport: @Composable () -> Unit,
+    tools: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val viewportHeight = maxHeight
+        Layout(
+            contents = listOf(header, artwork, details, transport, tools).map { slot -> @Composable { Box { slot() } } },
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Pulse.space)
+        ) { (headerSlot, artworkSlot, detailsSlot, transportSlot, toolsSlot), constraints ->
+            val loose = constraints.copy(minHeight = 0)
+            val top = headerSlot.single().measure(loose)
+            val detailsBar = detailsSlot.single().measure(loose)
+            val transportBar = transportSlot.single().measure(loose)
+            val toolBar = toolsSlot.single().measure(loose)
+            val gap = 4.dp.roundToPx()
+            val controlsHeight = top.height + detailsBar.height + transportBar.height + toolBar.height + gap * 4
+            val mediaHeight = (viewportHeight.roundToPx() - controlsHeight).coerceAtLeast(0)
+            val media = artworkSlot.single().measure(Constraints.fixed(constraints.maxWidth, mediaHeight))
+            layout(constraints.maxWidth, controlsHeight + mediaHeight) {
+                val bars = listOf(top, media, detailsBar, transportBar, toolBar)
+                var y = 0
+                for (bar in bars) {
+                    bar.placeRelative((constraints.maxWidth - bar.width) / 2, y)
+                    y += bar.height + gap
                 }
             }
         }
@@ -231,6 +290,7 @@ private fun PlayerCover(image: ImageBitmap?, tint: State<Color>, panel: Color, m
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlayerProgress(state: Transport, model: MusicViewModel) {
     val position by playbackPosition(state, model)
@@ -242,7 +302,20 @@ private fun PlayerProgress(state: Transport, model: MusicViewModel) {
             onValueChange = { drag = it }, onValueChangeFinished = {
                 drag?.let { model.seek((it * state.duration).toLong()) }
                 drag = null
-            }, modifier = Modifier.fillMaxWidth().testTag("player-seek").semantics { contentDescription = label })
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = Pulse.touchTarget).testTag("player-seek")
+                .semantics { contentDescription = label },
+            thumb = { Box(Modifier.size(12.dp).clip(CircleShape).background(Accent)) },
+            track = { slider ->
+                val accent = Accent
+                val inactive = Muted.copy(alpha = .30f)
+                Canvas(Modifier.fillMaxWidth().height(3.dp)) {
+                    val corner = CornerRadius(size.height / 2)
+                    drawRoundRect(inactive, cornerRadius = corner)
+                    val progress = size.width * slider.value.coerceIn(0f, 1f)
+                    val start = if (layoutDirection == LayoutDirection.Rtl) size.width - progress else 0f
+                    drawRoundRect(accent, topLeft = Offset(start, 0f), size = Size(progress, size.height), cornerRadius = corner)
+                }
+            })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             val elapsed = playbackTime(shown)
             val remaining = playbackTime(state.duration - shown)
