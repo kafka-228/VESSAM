@@ -124,9 +124,9 @@ internal fun PulseIcon(@DrawableRes icon: Int, modifier: Modifier = Modifier) {
 }
 
 private data class PulseDestination(
-    @StringRes val page: Int,
-    @DrawableRes val icon: Int,
-    @StringRes val label: Int = page
+    @param:StringRes val page: Int,
+    @param:DrawableRes val icon: Int,
+    @param:StringRes val label: Int = page
 )
 
 private val destinations = listOf(
