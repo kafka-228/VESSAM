@@ -168,4 +168,5 @@
     <string name="player_collapse">Свернуть плеер</string>
     <string name="player_menu">Меню плеера</string>
     <string name="player_visual_mode">Режим визуализации</string>
+    <string name="clear_search">Очистить поиск</string>
 </resources>

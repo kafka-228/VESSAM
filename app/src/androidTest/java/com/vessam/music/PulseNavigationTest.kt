@@ -1,9 +1,11 @@
 package com.vessam.music
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,6 +23,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vessam.music.appearance.Appearance
+import com.vessam.music.library.LibraryOrder
+import com.vessam.music.ui.LibraryCategories
 import com.vessam.music.ui.PulseNavigation
 import com.vessam.music.ui.VessamTheme
 import org.junit.Rule
@@ -53,5 +58,26 @@ class PulseNavigationTest {
         settingsTab.assertContentDescriptionEquals(settings)
         settingsTab.performSemanticsAction(SemanticsActions.OnClick) { it() }
         settingsTab.assertIsSelected()
+    }
+
+    @Test fun libraryCategoriesFitAndRemainSelectableAt320DpWithLargeText() {
+        val selected = mutableStateOf(LibraryOrder.TITLE)
+        ui.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                VessamTheme(Appearance()) {
+                    Box(Modifier.requiredWidth(320.dp)) {
+                        LibraryCategories(selected.value) { selected.value = it }
+                    }
+                }
+            }
+        }
+        LibraryOrder.entries.forEach { order ->
+            ui.onNodeWithTag("library-category-${order.name}")
+                .assertIsDisplayed()
+            ui.onNodeWithTag("library-category-${order.name}").assertHeightIsAtLeast(48.dp).assertHasClickAction()
+        }
+        val genre = ui.onNodeWithTag("library-category-GENRE")
+        genre.performSemanticsAction(SemanticsActions.OnClick) { it() }
+        genre.assertIsSelected()
     }
 }

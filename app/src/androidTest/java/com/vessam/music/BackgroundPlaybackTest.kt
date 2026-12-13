@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
@@ -93,6 +94,10 @@ class BackgroundPlaybackTest {
             ui.waitUntil(15000) { runCatching { original.assertIsSelected() }.isSuccess }
             ui.onNodeWithTag("close-appearance").performScrollTo().activate()
             ui.onNodeWithTag("nav-${R.string.library}").activate()
+            ui.waitUntil(15000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithTag("library-search").performTextReplacement("vessam-no-match-${System.nanoTime()}")
+            ui.waitUntil(15000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty() }
+            ui.onNodeWithTag("clear-library-search").activate()
             ui.waitUntil(15000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag(tag).activate()
             ui.waitUntil(15000) {

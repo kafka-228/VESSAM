@@ -26,14 +26,19 @@ import com.vessam.music.library.Playlist
 import com.vessam.music.library.Track
 
 @Composable
-internal fun MoreMenu(label: Int, actions: @Composable (close: () -> Unit) -> Unit) {
+internal fun MoreMenu(label: Int, pulseIcon: Int? = null, actions: @Composable (close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val description = stringResource(label)
     Box {
-        IconButton({ open = true }, Modifier.semantics { contentDescription = description }) {
-            Text("⋮", fontSize = 24.sp)
+        if (pulseIcon != null) {
+            PulseIconButton(description, { open = true }) { PulseIcon(pulseIcon) }
+            DropdownMenu(open, { open = false }, shape = CardShape, containerColor = Panel) { actions { open = false } }
+        } else {
+            IconButton({ open = true }, Modifier.semantics { contentDescription = description }) {
+                Text("⋮", fontSize = 24.sp)
+            }
+            DropdownMenu(open, { open = false }) { actions { open = false } }
         }
-        DropdownMenu(open, { open = false }) { actions { open = false } }
     }
 }
 

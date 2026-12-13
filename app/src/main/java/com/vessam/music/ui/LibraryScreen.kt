@@ -32,8 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size as DrawSize
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.graphics.Brush
@@ -65,7 +63,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 @StringRes
-private fun LibraryOrder.label() = when (this) {
+internal fun LibraryOrder.label() = when (this) {
     LibraryOrder.TITLE -> R.string.title
     LibraryOrder.ARTIST -> R.string.artist
     LibraryOrder.ALBUM -> R.string.album
@@ -183,7 +181,8 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                     label = "Library pages") { tab ->
                                     pageState.SaveableStateProvider(tab) {
                                         Column(Modifier.fillMaxSize()) {
-                                            PageTitle(when {
+                                            if (tab == R.string.home) HomeHeading { page = R.string.statistics }
+                                            else PageTitle(when {
                                                 tab == R.string.settings && appearanceOpen -> R.string.theme_editor
                                                 tab == R.string.settings -> R.string.nav_settings
                                                 else -> tab
@@ -193,8 +192,6 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                             } else if (tab == R.string.statistics) {
                                                 StatisticsPage(model)
                                             } else if (tab == R.string.home) {
-                                                TextButton({ feedback(); page = R.string.statistics },
-                                                    Modifier.testTag("open-statistics")) { Text(stringResource(R.string.statistics)) }
                                                 if (granted) HomePage(model, playback.connected) { page = R.string.library }
                                                 else Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
                                             } else if (tab == R.string.settings) {
@@ -215,7 +212,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
                                             else if (!granted) {
                                                 Notice(R.string.permission, if (needsSettings) R.string.settings else R.string.grant, request)
                                             } else {
-                                                TracksTab(model, playback) { add = it }
+                                                LibraryPage(model, playback) { add = it }
                                             }
                                         }
                                     }
@@ -239,52 +236,7 @@ fun LibraryScreen(model: MusicViewModel, granted: Boolean, needsSettings: Boolea
 }
 
 @Composable
-private fun TracksTab(model: MusicViewModel, playback: Transport, add: (Track) -> Unit) {
-    val catalog by model.library.collectAsStateWithLifecycle()
-    val liked by model.favorites.collectAsStateWithLifecycle()
-    val only by model.favoritesOnly.collectAsStateWithLifecycle()
-    val query by model.query.collectAsStateWithLifecycle()
-    val order by model.order.collectAsStateWithLifecycle()
-    SearchBox(query) { model.query.value = it }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Categories(order, model::sort) }
-        val favoriteLabel = stringResource(R.string.favorites)
-        IconButton({ model.favoritesOnly.value = !only },
-            Modifier.semantics { contentDescription = favoriteLabel; selected = only }) {
-            Text(if (only) "♥" else "♡", color = if (only) Accent else Muted, fontSize = 23.sp)
-        }
-    }
-    when {
-        catalog.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        catalog.failed -> Notice(R.string.load_error, R.string.retry, model::refresh)
-        catalog.tracks.isEmpty() -> Text(stringResource(when {
-            query.isNotBlank() -> R.string.no_results
-            only -> R.string.empty_favorites
-            else -> R.string.empty
-        }), color = Muted)
-        else -> LazyColumn {
-            fun section(tracks: List<Track>, group: String?) {
-                items(tracks, key = { "${group.orEmpty()}:${it.uri}" }) { track ->
-                    TrackRow(track, playback.id == track.uri, playback.playing, track.uri in liked, playback.connected,
-                        { model.play(track, tracks) }, { model.favorite(track.uri) },
-                        { add(track) }, { model.enqueue(track) })
-                }
-            }
-            if (catalog.groups.isEmpty()) section(catalog.tracks, null)
-            else for ((genre, tracks) in catalog.groups) {
-                item(key = "header:$genre") {
-                    Text(genre.ifEmpty { stringResource(if (order == LibraryOrder.GENRE) R.string.unknown_genre else R.string.unknown_category) },
-                        Modifier.padding(vertical = 10.dp), color = Accent,
-                        style = MaterialTheme.typography.titleSmall)
-                }
-                section(tracks, genre)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Notice(@StringRes message: Int, @StringRes action: Int, click: () -> Unit) {
+internal fun Notice(@StringRes message: Int, @StringRes action: Int, click: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(message), color = Muted)
         PulseButton(stringResource(action), click)
@@ -301,29 +253,6 @@ internal fun loadCover(resolver: ContentResolver, uri: String, artwork: String?,
     return try {
         resolver.loadThumbnail(uri.toUri(), Size(pixels, pixels), null).also { covers.put(key, it) }
     } catch (_: IOException) { null } catch (_: SecurityException) { null }
-}
-
-@Composable
-private fun TrackRow(track: Track, active: Boolean, playing: Boolean, liked: Boolean, enabled: Boolean, play: () -> Unit, favorite: () -> Unit,
-                     playlist: () -> Unit, enqueue: () -> Unit) {
-    val currentTrackLabel = stringResource(R.string.current_track)
-    Row(Modifier.fillMaxWidth().testTag("track:" + track.uri).clickable(enabled = enabled, onClick = play).padding(vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Cover(track.uri, track.artwork, Modifier.size(44.dp))
-        Column(Modifier.weight(1f)) {
-            Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (active) Accent else Ink)
-            Text(track.artist.ifBlank { stringResource(R.string.unknown_artist) }, color = Muted,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-        }
-        if (active) PlayingIndicator(playing, Modifier.clearAndSetSemantics {
-            contentDescription = currentTrackLabel
-        })
-        MoreMenu(R.string.more) { close ->
-            MenuAction(if (liked) R.string.remove_favorite else R.string.add_favorite, close, action = favorite)
-            MenuAction(R.string.add_to_playlist, close, action = playlist)
-            MenuAction(R.string.add_to_queue, close, enabled, enqueue)
-        }
-    }
 }
 
 @Composable
@@ -375,23 +304,6 @@ private fun MiniPlayer(state: Transport, model: MusicViewModel, artworkMotion: M
             drawRect(accent, size = DrawSize(size.width * fraction, size.height))
         })
     }
-}
-
-@Composable
-private fun SearchBox(query: String, change: (String) -> Unit) {
-    val label = stringResource(R.string.search)
-    BasicTextField(query, change, singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink), cursorBrush = SolidColor(Accent),
-        modifier = Modifier.fillMaxWidth().clip(CardShape).background(Panel).semantics { contentDescription = label },
-        decorationBox = { field ->
-            Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    if (query.isBlank()) Text(label, color = Muted, style = MaterialTheme.typography.bodyMedium)
-                    field()
-                }
-            }
-        })
 }
 
 @Composable

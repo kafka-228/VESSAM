@@ -8,15 +8,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,22 +27,37 @@ import com.vessam.music.R
 import com.vessam.music.library.Track
 
 @Composable
+internal fun HomeHeading(openStatistics: () -> Unit) {
+    val feedback = playerHaptic()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { PageTitle(R.string.home) }
+        PulseIconButton(stringResource(R.string.statistics), { feedback(); openStatistics() },
+            Modifier.testTag("open-statistics")) { PulseIcon(R.drawable.ic_pulse_statistics) }
+    }
+}
+
+@Composable
 internal fun HomePage(model: MusicViewModel, connected: Boolean, openLibrary: () -> Unit) {
     val home by model.home.collectAsStateWithLifecycle()
     val catalog by model.catalog.collectAsStateWithLifecycle()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(bottom = 16.dp), modifier = Modifier.testTag("home-feed")) {
+    val feedback = playerHaptic()
+    LazyColumn(Modifier.fillMaxSize().testTag("home-feed"), verticalArrangement = Arrangement.spacedBy(Pulse.space),
+        contentPadding = PaddingValues(bottom = Pulse.space)) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ model.playRandom(home.tracks) }, enabled = connected && home.tracks.isNotEmpty(),
-                    modifier = Modifier.testTag("home-shuffle")) { Text(stringResource(R.string.shuffle)) }
-                TextButton(openLibrary) { Text(stringResource(R.string.library)) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Pulse.smallSpace),
+                verticalAlignment = Alignment.CenterVertically) {
+                PulseButton(stringResource(R.string.shuffle), { feedback(); model.playRandom(home.tracks) },
+                    Modifier.weight(1f).testTag("home-shuffle"), enabled = connected && home.tracks.isNotEmpty(),
+                    icon = R.drawable.ic_pulse_shuffle)
+                PulseIconButton(stringResource(R.string.library), { feedback(); openLibrary() },
+                    Modifier.clip(CardShape).background(Panel).testTag("home-open-library")) {
+                    PulseIcon(R.drawable.ic_pulse_library)
+                }
             }
         }
         when {
             catalog.failed -> item {
-                Text(stringResource(R.string.load_error), color = Muted)
-                TextButton(model::refresh) { Text(stringResource(R.string.retry)) }
+                Notice(R.string.load_error, R.string.retry, model::refresh)
             }
             catalog.loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             home.tracks.isEmpty() -> item { Text(stringResource(R.string.empty), color = Muted) }
@@ -84,19 +99,21 @@ private fun TrackShelf(@StringRes title: Int, tracks: List<Track>, enabled: Bool
 
 @Composable
 private fun Shelf(@StringRes title: Int, content: LazyListScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Pulse.smallSpace)) {
         Text(stringResource(title), style = MaterialTheme.typography.titleMedium, color = Ink)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(Pulse.smallSpace), content = content)
     }
 }
 
 @Composable
 private fun HomeCard(track: Track, title: String, subtitle: String, enabled: Boolean, play: () -> Unit) {
-    Column(Modifier.width(128.dp).clip(CardShape).background(Panel).clickable(enabled = enabled, onClick = play)
-        .padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val width = (112 + (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f) * 40).dp
+    Column(Modifier.width(width).clip(CardShape).background(Panel).clickable(enabled = enabled, onClick = play)) {
         Cover(track.uri, track.artwork, Modifier.fillMaxWidth().aspectRatio(1f))
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-        Text(subtitle.ifBlank { stringResource(R.string.unknown_artist) }, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = Muted)
+        Column(Modifier.fillMaxWidth().padding(Pulse.smallSpace), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle.ifBlank { stringResource(R.string.unknown_artist) }, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Muted)
+        }
     }
 }

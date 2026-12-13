@@ -84,11 +84,24 @@ internal fun PageTitle(@StringRes title: Int) {
 }
 
 @Composable
-internal fun PulseButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.heightIn(min = Pulse.touchTarget).clip(CardShape).background(Accent)
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Pulse.space, vertical = Pulse.smallSpace),
-        contentAlignment = Alignment.Center) {
-        Text(label, color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
+internal fun PulseButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    @DrawableRes icon: Int? = null
+) {
+    val fill = if (enabled) Accent else Panel
+    val foreground = if (enabled) MaterialTheme.colorScheme.onPrimary else Muted
+    Row(modifier.heightIn(min = Pulse.touchTarget).clip(CardShape).background(fill)
+        .clickable(role = Role.Button, enabled = enabled, onClick = onClick)
+        .padding(horizontal = Pulse.space, vertical = Pulse.smallSpace),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        if (icon != null) {
+            PulseIcon(icon, tint = foreground)
+            Spacer(Modifier.width(Pulse.smallSpace))
+        }
+        Text(label, color = foreground, style = MaterialTheme.typography.labelLarge)
     }
 }
 
