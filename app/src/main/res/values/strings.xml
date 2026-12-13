@@ -125,4 +125,8 @@
     <string name="sleep_restart">Restart</string>
     <string name="sleep_disable">Turn off timer</string>
     <string name="sleep_update_error">Could not update the sleep timer.</string>
+    <string name="crossfade">Crossfade</string>
+    <string name="crossfade_active">Crossfade · %1$d s</string>
+    <string name="crossfade_seconds">Overlap · %1$d s</string>
+    <string name="crossfade_off">Off · Standard Media3 transitions</string>
 </resources>

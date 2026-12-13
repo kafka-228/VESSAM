@@ -27,7 +27,10 @@ internal object EqualizerStatus {
 }
 
 @OptIn(UnstableApi::class)
-internal class PcmHeadroom(private val capture: PcmCapture? = null) : BaseAudioProcessor() {
+internal class PcmHeadroom(
+    private val capture: PcmCapture? = null,
+    private val sharedGain: (() -> Float)? = null
+) : BaseAudioProcessor() {
     @Volatile var gain = 1f
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
@@ -39,7 +42,7 @@ internal class PcmHeadroom(private val capture: PcmCapture? = null) : BaseAudioP
         capture?.let { tap ->
             if (tap.isActive) tap.accept(inputBuffer, inputAudioFormat.channelCount, inputAudioFormat.sampleRate)
         }
-        val scale = gain
+        val scale = sharedGain?.invoke() ?: gain
         val output = replaceOutputBuffer(inputBuffer.remaining())
         if (scale == 1f) output.put(inputBuffer)
         else while (inputBuffer.remaining() >= 2) {

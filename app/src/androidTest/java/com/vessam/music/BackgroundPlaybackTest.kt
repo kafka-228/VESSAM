@@ -229,11 +229,11 @@ class BackgroundPlaybackTest {
 
 private const val WAV_DURATION_MS = 120000L
 
-internal fun testWav(): ByteArray {
+internal fun testWav(durationMs: Long = WAV_DURATION_MS, frequencyHz: Int = 440): ByteArray {
     val rate = 8000
-    val bytes = (WAV_DURATION_MS * rate * 2 / 1000).toInt()
+    val bytes = (durationMs * rate * 2 / 1000).toInt()
     val tone = ShortArray(200) { sample ->
-        (8000 * sin(2 * PI * 440 * sample / rate)).toInt().toShort()
+        (8000 * sin(2 * PI * frequencyHz * sample / rate)).toInt().toShort()
     }
     return ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN).apply {
         put("RIFF".toByteArray()); putInt(bytes + 36); put("WAVEfmt ".toByteArray())

@@ -125,4 +125,8 @@
     <string name="sleep_restart">Перезапустить</string>
     <string name="sleep_disable">Отключить таймер</string>
     <string name="sleep_update_error">Не удалось изменить таймер сна.</string>
+    <string name="crossfade">Кроссфейд</string>
+    <string name="crossfade_active">Кроссфейд · %1$d с</string>
+    <string name="crossfade_seconds">Перекрытие · %1$d с</string>
+    <string name="crossfade_off">Выключен · Штатные переходы Media3</string>
 </resources>

@@ -35,6 +35,8 @@ import com.vessam.music.equalizer.bandLevels
 import com.vessam.music.playback.PlaybackService
 import com.vessam.music.playback.SleepTimerCommand
 import com.vessam.music.playback.SleepTimerStatus
+import com.vessam.music.playback.MAX_CROSSFADE_SECONDS
+import com.vessam.music.playback.crossfadeSecondsKey
 import com.vessam.music.visualizer.VisualizerColor
 import com.vessam.music.visualizer.VisualizerMode
 import com.vessam.music.visualizer.VisualizerSettings
@@ -365,6 +367,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (player.playerError != null) { player.prepare(); player.play(); return }
         if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play(); return }
         if (player.playWhenReady) player.pause() else player.play()
+    }
+
+    val crossfadeSeconds = preferences.data.map { it[crossfadeSecondsKey] ?: 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    fun setCrossfade(seconds: Int) {
+        viewModelScope.launch { preferences.edit { it[crossfadeSecondsKey] = seconds.coerceIn(0, MAX_CROSSFADE_SECONDS) } }
     }
 
     val sleepDeadline = SleepTimerStatus.deadline

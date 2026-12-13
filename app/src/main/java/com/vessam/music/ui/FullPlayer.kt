@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -158,7 +159,10 @@ internal fun FullPlayer(state: Transport, favorite: Boolean, model: MusicViewMod
                 FilterChip(state.repeat != Player.REPEAT_MODE_OFF, { feedback(); model.repeatMode() },
                     { Text(stringResource(repeatLabel(state.repeat))) }, modifier = Modifier.testTag("player-repeat"))
             }
-            SleepTimerControl(model)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SleepTimerControl(model)
+                CrossfadeControl(model)
+            }
         }
     }
 }

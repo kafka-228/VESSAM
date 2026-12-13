@@ -24,6 +24,8 @@ import com.vessam.music.equalizer.PcmHeadroom
 import com.vessam.music.equalizer.SessionEqualizer
 import com.vessam.music.visualizer.playbackCapture
 import com.vessam.music.library.libraryPreferences
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +44,7 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var bookmark: PlaybackBookmark
     private lateinit var sleepTimer: SleepTimer
+    private lateinit var crossfade: CrossfadeController
     private var periodicSave: Job? = null
     private val starts = PlaybackStarts()
     private val headroom = PcmHeadroom(playbackCapture)
@@ -85,20 +88,16 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val renderers = object : DefaultRenderersFactory(this) {
-            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,
-                                        enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(false)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(headroom))
-                    .build()
+        val player = createPlayer(headroom, handleAudioFocus = true)
+        crossfade = CrossfadeController(player, scope) { sessionId ->
+            createPlayer(PcmHeadroom(sharedGain = { headroom.gain }), handleAudioFocus = false).apply {
+                setAudioSessionId(sessionId)
+            }
         }
-        val player = ExoPlayer.Builder(this, renderers)
-            .setAudioAttributes(AudioAttributes.DEFAULT, true)
-            .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
-            .build()
+        scope.launch {
+            libraryPreferences.data.map { it[crossfadeSecondsKey] ?: 0 }
+                .distinctUntilChanged().collect(crossfade::setDuration)
+        }
         bookmark = PlaybackBookmark(this)
         sleepTimer = SleepTimer(scope, SystemClock::elapsedRealtime, SleepTimerStatus::publish, player::pause)
         player.addListener(listener)
@@ -108,6 +107,23 @@ class PlaybackService : MediaSessionService() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session = MediaSession.Builder(this, player).setCallback(sessionCallback).setSessionActivity(open).build()
+    }
+
+    private fun createPlayer(preamp: PcmHeadroom, handleAudioFocus: Boolean): ExoPlayer {
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,
+                                        enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(preamp))
+                    .build()
+        }
+        return ExoPlayer.Builder(this, renderers)
+            .setAudioAttributes(AudioAttributes.DEFAULT, handleAudioFocus)
+            .setHandleAudioBecomingNoisy(handleAudioFocus)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
     }
 
     private fun isAppController(controller: MediaSession.ControllerInfo) =
@@ -148,6 +164,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         sleepTimer.cancel()
+        crossfade.close()
         scope.cancel()
         bookmark.save(session.player)
         session.player.removeListener(listener)
