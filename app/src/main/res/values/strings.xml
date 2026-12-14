@@ -77,9 +77,9 @@
     <string name="eq_db">%1$s dB</string>
     <string name="visualizer">Visualizer</string>
     <string name="visualizer_spectrum">Spectrum</string>
-    <string name="visualizer_wave">Waveform</string>
-    <string name="visualizer_circle">Circle</string>
-    <string name="visualizer_particles">Particles</string>
+    <string name="visualizer_wave">Neural Wave</string>
+    <string name="visualizer_circle">Orbit</string>
+    <string name="visualizer_particles">Particle Field</string>
     <string name="visualizer_pulse">Pulse</string>
     <string name="visualizer_sensitivity">Sensitivity</string>
     <string name="visualizer_intensity">Intensity</string>
@@ -184,4 +184,18 @@
     <string name="background_sensitivity">Audio sensitivity</string>
     <string name="background_dim">Background dimming</string>
     <string name="background_count">%1$s · %2$d</string>
+    <string name="visualizer_mirror_spectrum">Mirror Spectrum</string>
+    <string name="visualizer_bands">Frequency bands</string>
+    <string name="visualizer_thickness">Thickness</string>
+    <string name="visualizer_spacing">Spacing</string>
+    <string name="visualizer_amplitude">Maximum amplitude</string>
+    <string name="visualizer_rounding">Rounding</string>
+    <string name="visualizer_smoothing">Frequency smoothing</string>
+    <string name="visualizer_attack">Attack</string>
+    <string name="visualizer_release">Release</string>
+    <string name="visualizer_millis">%1$s · %2$d ms</string>
+    <string name="visualizer_mirror">Mirror</string>
+    <string name="visualizer_solid">Solid color</string>
+    <string name="visualizer_gradient">Gradient</string>
+    <string name="visualizer_dynamic">Dynamic</string>
 </resources>

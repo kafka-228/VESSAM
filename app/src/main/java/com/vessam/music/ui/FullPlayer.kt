@@ -137,7 +137,7 @@ internal fun FullPlayer(
     val live by model.liveBackground.collectAsStateWithLifecycle()
     val interactive = rememberScreenInteractive(visible && (hasVisuals || live.isVisible))
     val feed = rememberVisualizerFeed(visible && (hasVisuals || live.needsAudio),
-        state.audioPlaying, settings.frameRate, interactive)
+        state.audioPlaying, settings, interactive)
     val visualTint by remember(accent, tint) { derivedStateOf { lerp(accent, tint.value, .65f) } }
     Box(Modifier.fillMaxSize().testTag("full-player")) {
         if (appearance.blur > 0 && appearance.artworkColors && appearance.glow > 0f) {

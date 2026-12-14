@@ -1,28 +1,34 @@
 package com.vessam.music.visualizer
 
 import kotlin.math.PI
-import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-internal data class VisualSignal(val wave: FloatArray, val spectrum: FloatArray, val rms: Float)
-internal const val SPECTRUM_BANDS = 24
+internal data class VisualSignal(val wave: FloatArray, val spectrum: FloatArray, val rms: Float, val level: Float = rms)
 
 internal class SignalAnalysis {
     private val real = DoubleArray(FRAME_SIZE)
     private val imaginary = DoubleArray(FRAME_SIZE)
-    private val envelope = DoubleArray(FRAME_SIZE) { .5 * (1 - cos(2 * PI * it / (FRAME_SIZE - 1))) }
+    private val window = DoubleArray(FRAME_SIZE) { .5 * (1 - cos(2 * PI * it / (FRAME_SIZE - 1))) }
+    private val coherentGain = window.sum()
+    private val bins = FloatArray(FRAME_SIZE / 2 + 1)
+    private var frameRate = 0
+    private var edges = DoubleArray(0)
 
-    fun apply(frame: AudioFrame): VisualSignal {
+    fun apply(frame: AudioFrame, bands: Int = 32): VisualSignal {
         val input = frame.samples
+        val mean = input.average()
         var energy = 0.0
         var reversed = 0
         for (index in input.indices) {
             val value = input[index].toDouble()
             energy += value * value
-            real[reversed] = value * envelope[index]
+            real[reversed] = (value - mean) * window[index]
             imaginary[reversed] = 0.0
             var bit = FRAME_SIZE shr 1
             while (bit != 0 && reversed and bit != 0) {
@@ -58,18 +64,63 @@ internal class SignalAnalysis {
             width *= 2
         }
 
-        val maxHz = minOf(16000.0, frame.sampleRate / 2.0)
-        val minHz = minOf(45.0, maxHz / 2)
-        val spectrum = FloatArray(SPECTRUM_BANDS) { band ->
-            val start = ceil(FRAME_SIZE * minHz * (maxHz / minHz).pow(band.toDouble() / SPECTRUM_BANDS) / frame.sampleRate)
-                .toInt().coerceIn(1, FRAME_SIZE / 2 - 1)
-            val end = ceil(FRAME_SIZE * minHz * (maxHz / minHz).pow((band + 1.0) / SPECTRUM_BANDS) / frame.sampleRate)
-                .toInt().coerceIn(start + 1, FRAME_SIZE / 2)
-            var peak = 0.0
-            for (bin in start until end) peak = maxOf(peak, real[bin] * real[bin] + imaginary[bin] * imaginary[bin])
-            (sqrt(peak) * 4 / FRAME_SIZE).toFloat().coerceIn(0f, 1f)
+        if (frame.sampleRate != frameRate || edges.size != bands + 1) {
+            frameRate = frame.sampleRate
+            edges = logarithmicBandEdges(frameRate, bands)
+        }
+        // Positive frequencies have a matching negative bin, except at DC and Nyquist.
+        for (bin in 1..bins.lastIndex) {
+            val scale = if (bin == bins.lastIndex) 1.0 else 2.0
+            bins[bin] = (scale * sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin]) / coherentGain).toFloat()
+        }
+        val spectrum = FloatArray(bands) { band ->
+            val start = edges[band]
+            val end = edges[band + 1]
+            var peak = maxOf(magnitudeAt(start), magnitudeAt(end))
+            for (bin in ceil(start).toInt()..floor(end).toInt()) peak = maxOf(peak, bins[bin])
+            peak.coerceIn(0f, 1f)
         }
         val wave = FloatArray(256) { input[it * FRAME_SIZE / 256] }
         return VisualSignal(wave, spectrum, sqrt(energy / FRAME_SIZE).toFloat())
     }
+
+    private fun magnitudeAt(bin: Double): Float {
+        val lower = bin.toInt()
+        val fraction = (bin - lower).toFloat()
+        return bins[lower] + (bins[minOf(lower + 1, bins.lastIndex)] - bins[lower]) * fraction
+    }
+}
+
+/** Fractional FFT bins preserve a logarithmic contour even where bars outnumber resolved frequencies. */
+internal fun logarithmicBandEdges(sampleRate: Int, bands: Int): DoubleArray {
+    val maxHz = minOf(16000.0, sampleRate / 2.0)
+    val minHz = minOf(45.0, maxHz / 2.0)
+    return DoubleArray(bands + 1) { index ->
+        val hz = minHz * (maxHz / minHz).pow(index.toDouble() / bands)
+        (hz * FRAME_SIZE / sampleRate).coerceIn(0.0, FRAME_SIZE / 2.0)
+    }
+}
+
+internal class VisualizerEnvelope {
+    private var previous = FloatArray(0)
+    private var level = 0f
+
+    fun apply(signal: VisualSignal, settings: VisualizerSettings, seconds: Float): VisualSignal {
+        val spectrum = signal.spectrum
+        if (previous.size != spectrum.size) previous = FloatArray(spectrum.size)
+        val attack = weight(seconds, settings.attack)
+        val release = weight(seconds, settings.release)
+        for (index in spectrum.indices) {
+            val adjacent = (spectrum[maxOf(index - 1, 0)] + spectrum[minOf(index + 1, spectrum.lastIndex)]) * .5f
+            val target = spectrum[index] + (adjacent - spectrum[index]) * (settings.smoothing * .55f)
+            previous[index] = follow(previous[index], target, attack, release)
+        }
+        level = follow(level, signal.rms, attack, release)
+        return signal.copy(spectrum = previous.copyOf(), level = level)
+    }
+
+    private fun weight(seconds: Float, time: Float) = 1f - exp(-seconds.coerceIn(0f, .20f) / time)
+
+    private fun follow(previous: Float, target: Float, attack: Float, release: Float): Float =
+        previous + (target - previous) * if (target > previous) attack else release
 }

@@ -16,6 +16,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vessam.music.visualizer.playbackCapture
 import com.vessam.music.visualizer.PlayerVisualization
@@ -152,12 +154,24 @@ class BackgroundPlaybackTest {
             chooseVisualization("PURE_SOUND")
             ui.waitUntil(15000) { ui.onAllNodesWithTag("visualizer-status").fetchSemanticsNodes().isEmpty() }
             openPlayerMenuItem("player-visualization-settings")
+            for (mode in listOf("SPECTRUM", "MIRROR_SPECTRUM", "WAVE", "CIRCLE", "PARTICLES", "PULSE")) {
+                val choice = ui.onNodeWithTag("visualizer-mode-$mode")
+                choice.performScrollTo().activate()
+                ui.waitUntil(15000) { runCatching { choice.assertIsSelected() }.isSuccess }
+            }
+            ui.onNodeWithTag("visualizer-color-style-GRADIENT").performScrollTo().activate()
+            ui.onNodeWithTag("visualizer-bands-128").performScrollTo().activate()
+            ui.onNodeWithTag("visualizer-mirror").performScrollTo().assertIsOff().activate()
             val fps60 = ui.onNodeWithTag("visualizer-fps-60")
             fps60.performScrollTo().activate()
             ui.waitUntil(15000) { runCatching { fps60.assertIsSelected() }.isSuccess }
             val savedVisualizer = runBlocking { context.libraryPreferences.data.first() }
             assertTrue(savedVisualizer[stringPreferencesKey("player_visualization")] == "PURE_SOUND")
             assertTrue(savedVisualizer[stringPreferencesKey("visualizer_frame_rate")] == "FPS_60")
+            assertTrue(savedVisualizer[stringPreferencesKey("visualizer_mode")] == "PULSE")
+            assertTrue(savedVisualizer[stringPreferencesKey("visualizer_color_style")] == "GRADIENT")
+            assertTrue(savedVisualizer[intPreferencesKey("visualizer_bands")] == 128)
+            assertTrue(savedVisualizer[booleanPreferencesKey("visualizer_mirror")] == true)
             ui.onNodeWithTag("close-player-visualization-settings").activate()
             instrumentation.runOnMainSync { remote.pause() }
             ui.waitUntil(15000) {

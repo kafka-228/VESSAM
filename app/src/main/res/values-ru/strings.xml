@@ -77,9 +77,9 @@
     <string name="eq_db">%1$s дБ</string>
     <string name="visualizer">Визуализатор</string>
     <string name="visualizer_spectrum">Спектр</string>
-    <string name="visualizer_wave">Волна</string>
-    <string name="visualizer_circle">Круг</string>
-    <string name="visualizer_particles">Частицы</string>
+    <string name="visualizer_wave">Многослойная волна</string>
+    <string name="visualizer_circle">Орбита</string>
+    <string name="visualizer_particles">Поле частиц</string>
     <string name="visualizer_pulse">Импульсы</string>
     <string name="visualizer_sensitivity">Чувствительность</string>
     <string name="visualizer_intensity">Интенсивность</string>
@@ -184,4 +184,18 @@
     <string name="background_sensitivity">Чувствительность к звуку</string>
     <string name="background_dim">Затемнение фона</string>
     <string name="background_count">%1$s · %2$d</string>
+    <string name="visualizer_mirror_spectrum">Зеркальный спектр</string>
+    <string name="visualizer_bands">Частотные полосы</string>
+    <string name="visualizer_thickness">Толщина</string>
+    <string name="visualizer_spacing">Расстояние</string>
+    <string name="visualizer_amplitude">Максимальная амплитуда</string>
+    <string name="visualizer_rounding">Скругление</string>
+    <string name="visualizer_smoothing">Сглаживание частот</string>
+    <string name="visualizer_attack">Нарастание</string>
+    <string name="visualizer_release">Затухание</string>
+    <string name="visualizer_millis">%1$s · %2$d мс</string>
+    <string name="visualizer_mirror">Зеркальность</string>
+    <string name="visualizer_solid">Один цвет</string>
+    <string name="visualizer_gradient">Градиент</string>
+    <string name="visualizer_dynamic">Динамический</string>
 </resources>

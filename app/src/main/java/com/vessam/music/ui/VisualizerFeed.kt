@@ -13,7 +13,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.vessam.music.visualizer.SignalAnalysis
 import com.vessam.music.visualizer.VisualSignal
+import com.vessam.music.visualizer.VisualizerEnvelope
 import com.vessam.music.visualizer.VisualizerFrameRate
+import com.vessam.music.visualizer.VisualizerSettings
 import com.vessam.music.visualizer.playbackCapture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -51,10 +53,12 @@ internal fun rememberScreenInteractive(enabled: Boolean): Boolean {
 internal fun rememberVisualizerFeed(
     enabled: Boolean,
     playing: Boolean,
-    rate: VisualizerFrameRate,
+    settings: VisualizerSettings,
     interactive: Boolean = rememberScreenInteractive(enabled)
 ): VisualizerFeed {
     val owner = LocalLifecycleOwner.current
+    val rate = settings.frameRate
+    val currentSettings by rememberUpdatedState(settings)
     val frame = remember { mutableStateOf<VisualizerFrame?>(null) }
     val waiting = remember { mutableStateOf(true) }
 
@@ -72,15 +76,23 @@ internal fun rememberVisualizerFeed(
                     waiting.value = frame.value == null
                     try {
                         val analysis = SignalAnalysis()
+                        val envelope = VisualizerEnvelope()
+                        var previousFrame = 0L
                         while (true) {
                             val received = withTimeoutOrNull(1600) { capture.frames.receiveCatching() }
                             waiting.value = false
                             if (received == null) {
-                                fadeVisualization(frame, rate)
+                                fadeVisualization(frame, rate, currentSettings.release)
                                 continue
                             }
                             val audio = received.getOrNull() ?: break
-                            val signal = withContext(Dispatchers.Default) { analysis.apply(audio) }
+                            val now = System.nanoTime()
+                            val elapsed = if (previousFrame == 0L) 1f / rate.fps else (now - previousFrame) / 1e9f
+                            previousFrame = now
+                            val config = currentSettings
+                            val signal = withContext(Dispatchers.Default) {
+                                envelope.apply(analysis.apply(audio, config.bands), config, elapsed)
+                            }
                             frame.value = VisualizerFrame(signal)
                             delay(rate.delayMillis)
                         }
@@ -88,7 +100,7 @@ internal fun rememberVisualizerFeed(
                         playbackCapture.close(capture)
                     }
                 } else {
-                    fadeVisualization(frame, rate)
+                    fadeVisualization(frame, rate, currentSettings.release)
                 }
             } finally {
                 if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) frame.value = null
@@ -99,10 +111,10 @@ internal fun rememberVisualizerFeed(
     return remember { VisualizerFeed(frame, waiting) }
 }
 
-private suspend fun fadeVisualization(frame: MutableState<VisualizerFrame?>, rate: VisualizerFrameRate) {
+private suspend fun fadeVisualization(frame: MutableState<VisualizerFrame?>, rate: VisualizerFrameRate, release: Float) {
     val last = frame.value ?: return
     val start = System.nanoTime()
-    val duration = 280_000_000L
+    val duration = (release * 1.6f * 1e9f).toLong()
     while (true) {
         delay(rate.delayMillis)
         val fraction = (System.nanoTime() - start).toFloat() / duration

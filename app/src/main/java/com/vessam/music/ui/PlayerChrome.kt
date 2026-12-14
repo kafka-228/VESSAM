@@ -105,7 +105,7 @@ internal fun PlayerTopBar(
         PlayerPanel.EFFECTS -> AlertDialog(
             onDismissRequest = close, shape = CardShape, containerColor = Panel,
             title = { Text(stringResource(R.string.visualizer_effects)) },
-            text = { VisualizerOptions(settings, model::setVisualizer, showPalette = false) },
+            text = { VisualizerOptions(settings, model::setVisualizer, inPlayer = true) },
             confirmButton = {
                 TextButton(close, Modifier.testTag("close-player-visualization-settings")) {
                     Text(stringResource(R.string.visualizer_done))

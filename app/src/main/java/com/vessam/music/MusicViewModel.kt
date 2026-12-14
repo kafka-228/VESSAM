@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.AndroidViewModel
@@ -40,10 +39,7 @@ import com.vessam.music.playback.MAX_CROSSFADE_SECONDS
 import com.vessam.music.playback.crossfadeSecondsKey
 import com.vessam.music.effects.LiveBackgroundPreferences
 import com.vessam.music.effects.LiveBackgroundSettings
-import com.vessam.music.visualizer.PlayerVisualization
-import com.vessam.music.visualizer.VisualizerFrameRate
-import com.vessam.music.visualizer.VisualizerColor
-import com.vessam.music.visualizer.VisualizerMode
+import com.vessam.music.visualizer.VisualizerPreferences
 import com.vessam.music.visualizer.VisualizerSettings
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
@@ -147,43 +143,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private val visualMode = stringPreferencesKey("visualizer_mode")
-    private val visualColor = stringPreferencesKey("visualizer_color")
-    private val sensitivity = floatPreferencesKey("visualizer_sensitivity")
-    private val intensity = floatPreferencesKey("visualizer_intensity")
-    private val playerVisualization = stringPreferencesKey("player_visualization")
-    private val visualGlow = floatPreferencesKey("visualizer_glow")
-    private val visualOpacity = floatPreferencesKey("visualizer_opacity")
-    private val visualFrameRate = stringPreferencesKey("visualizer_frame_rate")
-
-    private fun readVisualizer(values: Preferences) = VisualizerSettings(
-            mode = VisualizerMode.entries.find { it.name == values[visualMode] } ?: VisualizerMode.SPECTRUM,
-            color = VisualizerColor.entries.find { it.name == values[visualColor] } ?: VisualizerColor.MINT,
-            sensitivity = values[sensitivity] ?: 1f,
-            intensity = values[intensity] ?: .75f,
-            playerMode = PlayerVisualization.entries.find { it.name == values[playerVisualization] } ?: PlayerVisualization.CLASSIC,
-            glow = values[visualGlow] ?: .35f,
-            opacity = values[visualOpacity] ?: .85f,
-            frameRate = VisualizerFrameRate.entries.find { it.name == values[visualFrameRate] } ?: VisualizerFrameRate.FPS_30
-        )
-
-    val visualizer = preferences.data.map(::readVisualizer)
+    private val visualizerPreferences = VisualizerPreferences(preferences)
+    val visualizer = visualizerPreferences.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VisualizerSettings())
 
     fun setVisualizer(change: (VisualizerSettings) -> VisualizerSettings) {
-        viewModelScope.launch {
-            preferences.edit {
-                val settings = change(readVisualizer(it))
-                it[visualMode] = settings.mode.name
-                it[visualColor] = settings.color.name
-                it[sensitivity] = settings.sensitivity.coerceIn(.5f, 3f)
-                it[intensity] = settings.intensity.coerceIn(.15f, 1f)
-                it[playerVisualization] = settings.playerMode.name
-                it[visualGlow] = settings.glow.coerceIn(0f, 1f)
-                it[visualOpacity] = settings.opacity.coerceIn(0f, 1f)
-                it[visualFrameRate] = settings.frameRate.name
-            }
-        }
+        viewModelScope.launch { visualizerPreferences.update(change) }
     }
 
     private val liveBackgroundPreferences = LiveBackgroundPreferences(preferences)

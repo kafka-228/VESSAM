@@ -1,6 +1,7 @@
 package com.vessam.music.visualizer
 
-enum class VisualizerMode { SPECTRUM, WAVE, CIRCLE, PARTICLES, PULSE }
+// Existing enum names are also DataStore values.
+enum class VisualizerMode { SPECTRUM, MIRROR_SPECTRUM, WAVE, CIRCLE, PARTICLES, PULSE }
 enum class PlayerVisualization { CLASSIC, SPECTRUM, ORBIT, ATMOSPHERE, PURE_SOUND }
 
 enum class VisualizerFrameRate(val fps: Int) {
@@ -12,6 +13,14 @@ enum class VisualizerFrameRate(val fps: Int) {
 
 enum class VisualizerColor { MINT, MAGENTA, BLUE, GOLD }
 
+enum class VisualizerColorStyle { SOLID, GRADIENT, DYNAMIC }
+
+internal val visualizerBandCounts = listOf(16, 32, 48, 64, 96, 128)
+internal val visualizerThicknessRange = .35f..1f
+internal val visualizerAmplitudeRange = .10f..1f
+internal val visualizerAttackRange = 0.01f..0.30f
+internal val visualizerReleaseRange = .04f..1f
+
 data class VisualizerSettings(
     val mode: VisualizerMode = VisualizerMode.SPECTRUM,
     val color: VisualizerColor = VisualizerColor.MINT,
@@ -20,5 +29,15 @@ data class VisualizerSettings(
     val playerMode: PlayerVisualization = PlayerVisualization.CLASSIC,
     val glow: Float = .35f,
     val opacity: Float = .85f,
-    val frameRate: VisualizerFrameRate = VisualizerFrameRate.FPS_30
+    val frameRate: VisualizerFrameRate = VisualizerFrameRate.FPS_30,
+    val bands: Int = 32,
+    val thickness: Float = .75f,
+    val spacing: Float = .22f,
+    val amplitude: Float = .85f,
+    val smoothing: Float = .20f,
+    val attack: Float = .06f,
+    val release: Float = .20f,
+    val rounding: Float = .65f,
+    val mirror: Boolean = false,
+    val colorStyle: VisualizerColorStyle? = null
 )
