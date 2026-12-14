@@ -67,5 +67,7 @@ jobs:
                       continue
                   detail = failure.get("message") or (failure.text or "").split("\n")[0]
                   message = f"{case.get('classname')}.{case.get('name')}: {detail[:600]}"
-                  print("::error::" + message.replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D"))
+                  stack = (failure.text or "").splitlines()
+                  details = "\n".join([message, *stack[1:21]])
+                  print("::error::" + details.replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D"))
           PY
