@@ -147,7 +147,7 @@ internal fun AppearancePage(model: MusicViewModel, collection: AppearanceCollect
 }
 
 @Composable
-private fun HexField(label: Int, color: Int, save: (Int) -> Unit) {
+internal fun HexField(label: Int, color: Int, save: (Int) -> Unit) {
     val formatted = String.format(Locale.ROOT, "#%06X", color)
     var draft by rememberSaveable(color) { mutableStateOf(formatted) }
     val value = parseHexColor(draft)
@@ -171,12 +171,14 @@ private fun HexField(label: Int, color: Int, save: (Int) -> Unit) {
 }
 
 @Composable
-private fun AppearanceSlider(label: Int, value: Float, range: ClosedFloatingPointRange<Float>,
-                             percent: Boolean, save: (Float) -> Unit) {
+internal fun AppearanceSlider(label: Int, value: Float, range: ClosedFloatingPointRange<Float>,
+                             percent: Boolean,
+                             format: Int = if (percent) R.string.visualizer_percentage else R.string.theme_dimension,
+                             save: (Float) -> Unit) {
     var draft by remember { mutableStateOf<Float?>(null) }
     val shown = draft ?: value
     val description = stringResource(label)
-    Text(stringResource(if (percent) R.string.visualizer_percentage else R.string.theme_dimension,
+    Text(stringResource(format,
         description, (shown * if (percent) 100 else 1).roundToInt()), color = Muted)
     PulseSlider(shown, { draft = it }, valueRange = range, onValueChangeFinished = {
         draft?.let(save)

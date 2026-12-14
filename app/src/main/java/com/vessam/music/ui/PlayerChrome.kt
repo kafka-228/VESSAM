@@ -27,13 +27,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vessam.music.MusicViewModel
 import com.vessam.music.R
+import com.vessam.music.effects.LiveBackgroundSettings
 import com.vessam.music.visualizer.PlayerVisualization
 import com.vessam.music.visualizer.VisualizerSettings
 
-private enum class PlayerPanel { MODE, EFFECTS, CROSSFADE, SLEEP }
+private enum class PlayerPanel { MODE, EFFECTS, BACKGROUND, CROSSFADE, SLEEP }
 
 @Composable
-internal fun PlayerTopBar(model: MusicViewModel, settings: VisualizerSettings, collapse: () -> Unit) {
+internal fun PlayerTopBar(
+    model: MusicViewModel,
+    settings: VisualizerSettings,
+    liveBackground: LiveBackgroundSettings,
+    collapse: () -> Unit
+) {
     var menu by remember { mutableStateOf(false) }
     var panel by rememberSaveable { mutableStateOf<PlayerPanel?>(null) }
     val crossfade by model.crossfadeSeconds.collectAsStateWithLifecycle()
@@ -63,6 +69,8 @@ internal fun PlayerTopBar(model: MusicViewModel, settings: VisualizerSettings, c
                     R.drawable.ic_pulse_visualizer, "choose-player-visualization") { showPanel(PlayerPanel.MODE) }
                 PlayerMenuItem(stringResource(R.string.visualizer_effects),
                     R.drawable.ic_pulse_equalizer, "player-visualization-settings") { showPanel(PlayerPanel.EFFECTS) }
+                PlayerMenuItem(stringResource(R.string.live_background),
+                    R.drawable.ic_pulse_visualizer, "open-live-background") { showPanel(PlayerPanel.BACKGROUND) }
                 val fadeLabel = if (crossfade == 0) stringResource(R.string.crossfade)
                     else stringResource(R.string.crossfade_active, crossfade)
                 PlayerMenuItem(fadeLabel, R.drawable.ic_pulse_crossfade, "open-crossfade") { showPanel(PlayerPanel.CROSSFADE) }
@@ -104,6 +112,7 @@ internal fun PlayerTopBar(model: MusicViewModel, settings: VisualizerSettings, c
                 }
             }
         )
+        PlayerPanel.BACKGROUND -> LiveBackgroundPanel(liveBackground, model::setLiveBackground, close)
         PlayerPanel.CROSSFADE -> CrossfadePanel(crossfade, model::setCrossfade, close)
         PlayerPanel.SLEEP -> SleepTimerPanel(model, close)
         null -> Unit

@@ -38,6 +38,8 @@ import com.vessam.music.playback.SleepTimerCommand
 import com.vessam.music.playback.SleepTimerStatus
 import com.vessam.music.playback.MAX_CROSSFADE_SECONDS
 import com.vessam.music.playback.crossfadeSecondsKey
+import com.vessam.music.effects.LiveBackgroundPreferences
+import com.vessam.music.effects.LiveBackgroundSettings
 import com.vessam.music.visualizer.PlayerVisualization
 import com.vessam.music.visualizer.VisualizerFrameRate
 import com.vessam.music.visualizer.VisualizerColor
@@ -182,6 +184,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 it[visualFrameRate] = settings.frameRate.name
             }
         }
+    }
+
+    private val liveBackgroundPreferences = LiveBackgroundPreferences(preferences)
+    internal val liveBackground = liveBackgroundPreferences.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LiveBackgroundSettings())
+
+    internal fun setLiveBackground(change: (LiveBackgroundSettings) -> LiveBackgroundSettings) {
+        viewModelScope.launch { liveBackgroundPreferences.update(change) }
     }
 
     private val equalizerPreferences = EqualizerPreferences(preferences)

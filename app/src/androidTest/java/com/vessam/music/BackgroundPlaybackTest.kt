@@ -167,6 +167,30 @@ class BackgroundPlaybackTest {
             ui.waitUntil(15000) { playbackCapture.isActive }
             chooseVisualization("CLASSIC")
             ui.waitUntil(15000) { !playbackCapture.isActive }
+            openPlayerMenuItem("open-live-background")
+            for (background in listOf("AURORA", "NEBULA", "LIQUID", "PULSE")) {
+                ui.onNodeWithTag("background-mode-$background").performScrollTo().activate()
+                ui.waitUntil(15000) { ui.onAllNodesWithTag("live-background-$background").fetchSemanticsNodes().isNotEmpty() }
+            }
+            ui.waitUntil(15000) { playbackCapture.isActive }
+            ui.onNodeWithTag("background-palette-THEME").performScrollTo().activate()
+            ui.onNodeWithTag("background-reactive").performScrollTo().assertIsOn().activate()
+            ui.waitUntil(15000) { !playbackCapture.isActive }
+            val savedBackground = runBlocking { context.libraryPreferences.data.first() }
+            assertTrue(savedBackground[stringPreferencesKey("live_background_mode")] == "PULSE")
+            assertTrue(savedBackground[stringPreferencesKey("live_background_palette")] == "THEME")
+            ui.onNodeWithTag("close-live-background").activate()
+            awaitController(remote, "Changing the background must keep the WAV playing") { it.isPlaying }
+            chooseVisualization("SPECTRUM")
+            ui.waitUntil(15000) { playbackCapture.isActive }
+            ui.onNodeWithTag("live-background-PULSE").assertExists()
+            chooseVisualization("CLASSIC")
+            openPlayerMenuItem("open-live-background")
+            ui.onNodeWithTag("background-reactive").performScrollTo().assertIsOff().activate()
+            ui.onNodeWithTag("background-palette-ARTWORK").performScrollTo().activate()
+            ui.onNodeWithTag("background-mode-STATIC").performScrollTo().activate()
+            ui.onNodeWithTag("close-live-background").activate()
+            ui.waitUntil(15000) { !playbackCapture.isActive }
             val like = ui.onNodeWithTag("player-favorite")
             like.activate()
             ui.waitUntil(15000) { runCatching { like.assertIsSelected() }.isSuccess }

@@ -169,4 +169,19 @@
     <string name="player_menu">Меню плеера</string>
     <string name="player_visual_mode">Режим визуализации</string>
     <string name="clear_search">Очистить поиск</string>
+    <string name="live_background">Живой фон</string>
+    <string name="background_palette_artwork">Обложка</string>
+    <string name="background_palette_theme">Тема</string>
+    <string name="background_palette_custom">Свои цвета</string>
+    <string name="background_color_one">Основной цвет</string>
+    <string name="background_color_two">Дополнительный цвет</string>
+    <string name="background_reactive">Реакция на музыку</string>
+    <string name="background_speed">Скорость движения</string>
+    <string name="background_intensity">Интенсивность эффектов</string>
+    <string name="background_brightness">Яркость</string>
+    <string name="background_blur">Размытие</string>
+    <string name="background_particles">Частицы</string>
+    <string name="background_sensitivity">Чувствительность к звуку</string>
+    <string name="background_dim">Затемнение фона</string>
+    <string name="background_count">%1$s · %2$d</string>
 </resources>

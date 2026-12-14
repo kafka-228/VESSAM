@@ -49,18 +49,22 @@ import androidx.media3.common.Player
 import com.vessam.music.MusicViewModel
 import com.vessam.music.R
 import com.vessam.music.Transport
+import com.vessam.music.effects.BackgroundPalette
+import com.vessam.music.effects.LiveBackgroundMode
 import com.vessam.music.visualizer.PlayerVisualization
 import com.vessam.music.visualizer.VisualizerMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private data class PlayerArtwork(val image: ImageBitmap, val tint: Color)
+private data class PlayerArtwork(val image: ImageBitmap, val tint: Color, val secondary: Color)
 
-private fun averageArtworkColor(bitmap: Bitmap): Color {
+private fun playerArtwork(bitmap: Bitmap): PlayerArtwork {
     var red = 0f
     var green = 0f
     var blue = 0f
     var weight = 0f
+    var highlight = Color.Unspecified
+    var strongest = 0f
     for (row in 0 until 12) {
         for (column in 0 until 12) {
             val pixel = Color(bitmap[column * bitmap.width / 12, row * bitmap.height / 12])
@@ -70,9 +74,15 @@ private fun averageArtworkColor(bitmap: Bitmap): Color {
             green += pixel.green * sampleWeight
             blue += pixel.blue * sampleWeight
             weight += sampleWeight
+            val strength = pixel.alpha * maxOf(pixel.red, pixel.green, pixel.blue) * (.25f + saturation)
+            if (strength > strongest) {
+                highlight = pixel.copy(alpha = 1f)
+                strongest = strength
+            }
         }
     }
-    return if (weight > 0) Color(red / weight, green / weight, blue / weight) else Color(0xFF80FFE1)
+    val tint = if (weight > 0f) Color(red / weight, green / weight, blue / weight) else Color(0xFF80FFE1)
+    return PlayerArtwork(bitmap.asImageBitmap(), tint, if (strongest > 0f) highlight else tint)
 }
 
 @StringRes
@@ -104,7 +114,7 @@ internal fun FullPlayer(
             val readable = if (bitmap.config == Bitmap.Config.HARDWARE)
                 bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return@withContext null
             else bitmap
-            PlayerArtwork(readable.asImageBitmap(), averageArtworkColor(readable))
+            playerArtwork(readable)
         }
     }
     val appearance = LocalAppearance.current
@@ -124,7 +134,10 @@ internal fun FullPlayer(
         if (it == PlayerVisualization.ATMOSPHERE) 1f else 0f
     }
     val hasVisuals = transition.currentState != PlayerVisualization.CLASSIC || transition.targetState != PlayerVisualization.CLASSIC
-    val feed = rememberVisualizerFeed(visible && hasVisuals, state.audioPlaying, settings.frameRate)
+    val live by model.liveBackground.collectAsStateWithLifecycle()
+    val interactive = rememberScreenInteractive(visible && (hasVisuals || live.isVisible))
+    val feed = rememberVisualizerFeed(visible && (hasVisuals || live.needsAudio),
+        state.audioPlaying, settings.frameRate, interactive)
     val visualTint by remember(accent, tint) { derivedStateOf { lerp(accent, tint.value, .65f) } }
     Box(Modifier.fillMaxSize().testTag("full-player")) {
         if (appearance.blur > 0 && appearance.artworkColors && appearance.glow > 0f) {
@@ -139,12 +152,28 @@ internal fun FullPlayer(
                 center = Offset(size.width / 2, size.height * .18f), radius = size.maxDimension * .78f)
             onDrawBehind { drawRect(gradient) }
         })
+        if (live.isVisible) {
+            val primary = when (live.palette) {
+                BackgroundPalette.ARTWORK -> art?.tint ?: accent
+                BackgroundPalette.THEME -> accent
+                BackgroundPalette.CUSTOM -> rgbColor(live.colorOne)
+            }
+            val secondary = when (live.palette) {
+                BackgroundPalette.ARTWORK -> art?.secondary ?: lerp(accent, panel, .40f)
+                BackgroundPalette.THEME -> lerp(accent, panel, .40f)
+                BackgroundPalette.CUSTOM -> rgbColor(live.colorTwo)
+            }
+            LiveBackground(live, primary, secondary, feed, visible, interactive, Modifier.matchParentSize())
+        }
+        if (live.mode != LiveBackgroundMode.STATIC && live.dim > 0f) {
+            Box(Modifier.matchParentSize().background(background.copy(alpha = live.dim)))
+        }
         if (transition.currentState == PlayerVisualization.ATMOSPHERE || transition.targetState == PlayerVisualization.ATMOSPHERE) {
             VisualizerCanvas(feed, settings, Modifier.matchParentSize().graphicsLayer { alpha = atmosphereAlpha }
                 .testTag("player-atmosphere"), mode = VisualizerMode.PULSE, tint = visualTint, ambient = true)
         }
         PlayerDeck(
-            header = { PlayerTopBar(model, settings, collapse) },
+            header = { PlayerTopBar(model, settings, live, collapse) },
             artwork = {
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (maxHeight > 0.dp) {

@@ -25,13 +25,10 @@ internal data class VisualizerFrame(val signal: VisualSignal, val opacity: Float
 internal class VisualizerFeed(val frame: State<VisualizerFrame?>, val waiting: State<Boolean>)
 
 @Composable
-internal fun rememberVisualizerFeed(enabled: Boolean, playing: Boolean, rate: VisualizerFrameRate): VisualizerFeed {
+internal fun rememberScreenInteractive(enabled: Boolean): Boolean {
     val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
     var interactive by remember(power) { mutableStateOf(power.isInteractive) }
-    val frame = remember { mutableStateOf<VisualizerFrame?>(null) }
-    val waiting = remember { mutableStateOf(true) }
 
     DisposableEffect(context, enabled) {
         if (!enabled) return@DisposableEffect onDispose {}
@@ -39,7 +36,6 @@ internal fun rememberVisualizerFeed(enabled: Boolean, playing: Boolean, rate: Vi
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 interactive = power.isInteractive
-                if (!interactive) frame.value = null
             }
         }
         ContextCompat.registerReceiver(context, receiver, IntentFilter().apply {
@@ -48,6 +44,19 @@ internal fun rememberVisualizerFeed(enabled: Boolean, playing: Boolean, rate: Vi
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
+    return interactive
+}
+
+@Composable
+internal fun rememberVisualizerFeed(
+    enabled: Boolean,
+    playing: Boolean,
+    rate: VisualizerFrameRate,
+    interactive: Boolean = rememberScreenInteractive(enabled)
+): VisualizerFeed {
+    val owner = LocalLifecycleOwner.current
+    val frame = remember { mutableStateOf<VisualizerFrame?>(null) }
+    val waiting = remember { mutableStateOf(true) }
 
     LaunchedEffect(owner, enabled, interactive, playing, rate) {
         if (!enabled || !interactive) {
