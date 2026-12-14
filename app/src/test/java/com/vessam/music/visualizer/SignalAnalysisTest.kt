@@ -87,6 +87,21 @@ class SignalAnalysisTest {
         assertNull(restored.colorStyle)
     }
 
+    @Test fun levelAndWaveOnlyPathsKeepRmsAndSkipUnusedSpectralWork() {
+        val analyzer = SignalAnalysis()
+        val input = AudioFrame(FloatArray(FRAME_SIZE) { .25f }, 48000)
+        val level = analyzer.apply(input, bands = 0, wavePoints = 0)
+        assertEquals(.25f, level.rms, 0f)
+        assertTrue(level.spectrum.isEmpty())
+        assertTrue(level.wave.isEmpty())
+        val wave = analyzer.apply(input, bands = 0, wavePoints = 96)
+        assertEquals(level.rms, wave.rms, 0f)
+        assertEquals(96, wave.wave.size)
+        assertTrue(wave.wave.all { it == .25f })
+        assertTrue(wave.spectrum.isEmpty())
+        assertEquals(32, analyzer.apply(input, bands = 32, wavePoints = 0).spectrum.size)
+    }
+
     @Test fun capturePreservesBufferPositionAndDropsClosedSubscriptions() {
         val capture = PcmCapture()
         val buffer = ByteBuffer.allocate(FRAME_SIZE * 4).order(ByteOrder.nativeOrder()).apply {

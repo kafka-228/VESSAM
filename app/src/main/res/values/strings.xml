@@ -220,4 +220,9 @@
     <string name="player_preset_error">Could not save the player preset change.</string>
     <string name="player_preset_import_error">Could not import this VESSAM preset.</string>
     <string name="player_preset_export_error">Could not export the player preset.</string>
+    <string name="fx_quality">Effect quality</string>
+    <string name="fx_quality_economy">Economy</string>
+    <string name="fx_quality_balanced">Balanced</string>
+    <string name="fx_quality_maximum">Maximum</string>
+    <string name="fx_quality_power_saving">Android battery saver is limiting effects to Economy.</string>
 </resources>

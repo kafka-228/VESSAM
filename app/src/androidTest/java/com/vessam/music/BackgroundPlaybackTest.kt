@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.ContentValues
 import android.os.Build
+import android.os.PowerManager
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -259,6 +261,32 @@ class BackgroundPlaybackTest {
             ui.onNodeWithTag("close-queue").activate()
             chooseVisualization("ORBIT")
             ui.waitUntil(15000) { playbackCapture.isActive }
+            assertTrue(ui.runOnIdle { ui.activity.window.decorView.isHardwareAccelerated })
+            openPlayerMenuItem("open-fx-quality")
+            for (quality in listOf("ECONOMY", "MAXIMUM", "BALANCED")) {
+                val option = ui.onNodeWithTag("fx-quality-$quality")
+                option.performScrollTo().activate()
+                ui.waitUntil(15000) { runCatching { option.assertIsSelected() }.isSuccess }
+            }
+            val savedQuality = runBlocking { context.libraryPreferences.data.first()[stringPreferencesKey("fx_quality")] }
+            assertTrue(savedQuality == "BALANCED")
+            ui.onNodeWithTag("close-fx-quality").activate()
+            awaitController(remote, "Playback must continue through quality changes") { it.isPlaying }
+            val power = context.getSystemService(PowerManager::class.java)
+            fun shell(command: String) {
+                val descriptor = instrumentation.uiAutomation.executeShellCommand(command)
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
+            }
+            try {
+                shell("input keyevent KEYCODE_SLEEP")
+                ui.waitUntil(15000) { !power.isInteractive && !playbackCapture.isActive }
+                awaitController(remote, "Playback must continue with the display off") { it.isPlaying }
+            } finally {
+                shell("input keyevent KEYCODE_WAKEUP")
+                ui.waitUntil(15000) { power.isInteractive }
+                shell("wm dismiss-keyguard")
+            }
+            ui.waitUntil(15000) { power.isInteractive && playbackCapture.isActive }
             ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             assertTrue("Backgrounding must stop PCM capture", !playbackCapture.isActive)
             var before = 0L

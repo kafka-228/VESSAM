@@ -9,6 +9,8 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+private val NO_SAMPLES = FloatArray(0)
+
 internal data class VisualSignal(val wave: FloatArray, val spectrum: FloatArray, val rms: Float, val level: Float = rms)
 
 internal class SignalAnalysis {
@@ -20,22 +22,28 @@ internal class SignalAnalysis {
     private var frameRate = 0
     private var edges = DoubleArray(0)
 
-    fun apply(frame: AudioFrame, bands: Int = 32): VisualSignal {
+    private val bitOrder by lazy { IntArray(FRAME_SIZE) { Integer.reverse(it) ushr (32 - Integer.numberOfTrailingZeros(FRAME_SIZE)) } }
+
+    fun apply(frame: AudioFrame, bands: Int = 32, wavePoints: Int = 256): VisualSignal {
         val input = frame.samples
-        val mean = input.average()
         var energy = 0.0
-        var reversed = 0
-        for (index in input.indices) {
-            val value = input[index].toDouble()
+        var sum = 0.0
+        for (sample in input) {
+            val value = sample.toDouble()
             energy += value * value
-            real[reversed] = (value - mean) * window[index]
+            sum += value
+        }
+        val spectrum = if (bands == 0) NO_SAMPLES else spectrum(frame, bands, sum / input.size)
+        val wave = if (wavePoints == 0) NO_SAMPLES else FloatArray(wavePoints) { input[it * input.size / wavePoints] }
+        return VisualSignal(wave, spectrum, sqrt(energy / input.size).toFloat())
+    }
+
+    private fun spectrum(frame: AudioFrame, bands: Int, mean: Double): FloatArray {
+        val order = bitOrder
+        for (index in frame.samples.indices) {
+            val reversed = order[index]
+            real[reversed] = (frame.samples[index] - mean) * window[index]
             imaginary[reversed] = 0.0
-            var bit = FRAME_SIZE shr 1
-            while (bit != 0 && reversed and bit != 0) {
-                reversed = reversed xor bit
-                bit = bit shr 1
-            }
-            reversed = reversed xor bit
         }
 
         var width = 2
@@ -73,15 +81,13 @@ internal class SignalAnalysis {
             val scale = if (bin == bins.lastIndex) 1.0 else 2.0
             bins[bin] = (scale * sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin]) / coherentGain).toFloat()
         }
-        val spectrum = FloatArray(bands) { band ->
+        return FloatArray(bands) { band ->
             val start = edges[band]
             val end = edges[band + 1]
             var peak = maxOf(magnitudeAt(start), magnitudeAt(end))
             for (bin in ceil(start).toInt()..floor(end).toInt()) peak = maxOf(peak, bins[bin])
             peak.coerceIn(0f, 1f)
         }
-        val wave = FloatArray(256) { input[it * FRAME_SIZE / 256] }
-        return VisualSignal(wave, spectrum, sqrt(energy / FRAME_SIZE).toFloat())
     }
 
     private fun magnitudeAt(bin: Double): Float {
@@ -116,7 +122,7 @@ internal class VisualizerEnvelope {
             previous[index] = follow(previous[index], target, attack, release)
         }
         level = follow(level, signal.rms, attack, release)
-        return signal.copy(spectrum = previous.copyOf(), level = level)
+        return signal.copy(spectrum = if (previous.isEmpty()) NO_SAMPLES else previous.copyOf(), level = level)
     }
 
     private fun weight(seconds: Float, time: Float) = 1f - exp(-seconds.coerceIn(0f, .20f) / time)

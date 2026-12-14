@@ -1,5 +1,6 @@
 package com.vessam.music
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
@@ -37,6 +38,7 @@ import com.vessam.music.playback.SleepTimerCommand
 import com.vessam.music.playback.SleepTimerStatus
 import com.vessam.music.playback.MAX_CROSSFADE_SECONDS
 import com.vessam.music.playback.crossfadeSecondsKey
+import com.vessam.music.effects.FxQuality
 import com.vessam.music.effects.LiveBackgroundPreferences
 import com.vessam.music.effects.LiveBackgroundSettings
 import com.vessam.music.effects.PlayerLook
@@ -147,6 +149,17 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
             complete(saved)
         }
+    }
+
+    private val fxQualityKey = stringPreferencesKey("fx_quality")
+    private val defaultFxQuality = if (application.getSystemService(ActivityManager::class.java).isLowRamDevice)
+        FxQuality.ECONOMY else FxQuality.BALANCED
+    internal val fxQuality = preferences.data.map { values ->
+        FxQuality.entries.firstOrNull { it.name == values[fxQualityKey] } ?: defaultFxQuality
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), defaultFxQuality)
+
+    internal fun setFxQuality(quality: FxQuality) {
+        viewModelScope.launch { preferences.edit { it[fxQualityKey] = quality.name } }
     }
 
     private val visualizerPreferences = VisualizerPreferences(preferences)

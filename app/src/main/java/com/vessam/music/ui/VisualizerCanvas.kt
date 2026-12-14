@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import com.vessam.music.effects.FxQuality
 import com.vessam.music.visualizer.VisualizerColor
 import com.vessam.music.visualizer.VisualizerColorStyle
 import com.vessam.music.visualizer.VisualizerMode
@@ -32,6 +33,7 @@ import kotlin.random.Random
 internal fun VisualizerCanvas(
     feed: VisualizerFeed,
     settings: VisualizerSettings,
+    quality: FxQuality,
     modifier: Modifier = Modifier,
     mode: VisualizerMode = settings.mode,
     tint: Color? = null,
@@ -50,8 +52,14 @@ internal fun VisualizerCanvas(
     val dynamic = tint ?: theme
     Box(modifier.clipToBounds().drawWithCache {
         val path = Path()
+        val bandCount = minOf(settings.bands, quality.spectrumBands)
+        val directions = if (mode == VisualizerMode.CIRCLE) Array(bandCount) { index ->
+            val angle = 2 * PI * index / bandCount - PI / 2
+            Offset(cos(angle).toFloat(), sin(angle).toFloat())
+        } else emptyArray()
         val random = Random(82)
-        val particles = if (mode == VisualizerMode.PARTICLES) FloatArray(settings.bands * 6) { random.nextFloat() }
+        val particleCount = minOf(bandCount * 2, quality.particles) / if (settings.mirror) 2 else 1
+        val particles = if (mode == VisualizerMode.PARTICLES) FloatArray(particleCount * 3) { random.nextFloat() }
             else FloatArray(0)
         val strokeWidth = (size.minDimension * .018f).coerceIn(1f, 6f) * settings.thickness
         val cap = if (settings.rounding > .5f) StrokeCap.Round else StrokeCap.Butt
@@ -62,8 +70,8 @@ internal fun VisualizerCanvas(
             VisualizerColorStyle.SOLID -> listOf(VisualPaint(SolidColor(preset), glowBrush(preset)))
             VisualizerColorStyle.GRADIENT -> listOf(VisualPaint(
                 Brush.horizontalGradient(listOf(preset, contrast)), glowBrush(lerp(preset, contrast, .4f))))
-            VisualizerColorStyle.DYNAMIC -> List(16) {
-                val hue = lerp(dynamic, lerp(theme, Color.White, .42f), it / 15f * .75f)
+            VisualizerColorStyle.DYNAMIC -> List(quality.colorSteps) {
+                val hue = lerp(dynamic, lerp(theme, Color.White, .42f), it.toFloat() / (quality.colorSteps - 1) * .75f)
                 VisualPaint(Brush.horizontalGradient(listOf(hue, lerp(hue, theme, .55f))), glowBrush(hue))
             }
         }
@@ -72,10 +80,12 @@ internal fun VisualizerCanvas(
             val alpha = settings.opacity * settings.intensity * frame.opacity * (if (ambient) .45f else 1f)
             if (size.minDimension <= 0f || alpha <= 0f) return@onDrawBehind
             val signal = frame.signal
+            if (mode.usesSpectrum && signal.spectrum.size != bandCount) return@onDrawBehind
+            if (mode == VisualizerMode.WAVE && signal.wave.size < 2) return@onDrawBehind
             val pulse = (signal.level * settings.sensitivity * 2f).coerceIn(0f, 1f)
             val paint = paints[(pulse * paints.lastIndex).toInt()]
             val unit = size.minDimension
-            if (settings.glow > 0f) {
+            if (quality != FxQuality.ECONOMY && settings.glow > 0f) {
                 val origin = if (ambient) Offset(center.x, size.height * .35f) else center
                 val radius = if (ambient) size.maxDimension * (.52f + pulse * .32f) else unit * (.32f + pulse * .16f)
                 drawHalo(paint.glow, origin, radius, alpha * settings.glow * (.24f + pulse * .54f))
@@ -100,14 +110,16 @@ internal fun VisualizerCanvas(
                     val scale = if (signal.rms > .001f) (signal.level / signal.rms).coerceIn(0f, 1.5f) else 0f
                     val swing = size.height * .36f * settings.amplitude
                     val gap = size.height * (.035f + settings.spacing * .085f)
-                    for (layer in -1..1) {
+                    val limit = quality.waveLayers / 2
+                    val gain = scale * settings.sensitivity
+                    val xStep = size.width / wave.lastIndex
+                    for (layer in -limit..limit) {
                         path.reset()
+                        val direction = if (settings.mirror && layer == 1) -1 else 1
                         for (i in wave.indices) {
                             val sample = wave[(i + layer * 3).coerceIn(0, wave.lastIndex)]
-                            val direction = if (settings.mirror && layer == 1) -1 else 1
-                            val y = center.y + layer * gap - direction *
-                                (sample * scale * settings.sensitivity).coerceIn(-1f, 1f) * swing
-                            val x = size.width * i / wave.lastIndex
+                            val y = center.y + layer * gap - direction * (sample * gain).coerceIn(-1f, 1f) * swing
+                            val x = xStep * i
                             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                         }
                         drawPath(path, paint.ink, alpha = alpha * (if (layer == 0) 1f else .40f), style = waveStroke)
@@ -119,9 +131,9 @@ internal fun VisualizerCanvas(
                     val spokeWidth = minOf(strokeWidth * 1.6f,
                         (2 * PI * radius / bands.size).toFloat() * (1f - .85f * settings.spacing))
                     for (i in bands.indices) {
-                        val angle = 2 * PI * i / bands.size - PI / 2
+                        val direction = directions[i]
                         val height = .7f + strength(bands, i, settings) * excursion
-                        drawLine(paint.ink, polar(radius, angle), polar(radius + height, angle),
+                        drawLine(paint.ink, center + direction * radius, center + direction * (radius + height),
                             strokeWidth = spokeWidth, cap = cap, alpha = alpha)
                     }
                     drawCircle(paint.ink, radius, alpha = alpha * .24f, style = ringStroke)
@@ -146,7 +158,7 @@ internal fun VisualizerCanvas(
                     val radius = unit * (.12f + expansion * .29f)
                     drawHalo(paint.glow, center, radius, alpha * pulse)
                     val gap = .035f + settings.spacing * .06f
-                    for (i in 1..3) drawCircle(paint.ink, unit * (.12f + i * gap + expansion * .16f),
+                    for (i in 1..quality.backgroundLayers) drawCircle(paint.ink, unit * (.12f + i * gap + expansion * .16f),
                         alpha = alpha * (.09f + pulse * .38f), style = ringStroke)
                 }
             }

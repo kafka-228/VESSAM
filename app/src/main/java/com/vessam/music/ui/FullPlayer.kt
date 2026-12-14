@@ -120,6 +120,9 @@ internal fun FullPlayer(
         }
     }
     val display by model.playerPresentation.collectAsStateWithLifecycle()
+    val selectedQuality by model.fxQuality.collectAsStateWithLifecycle()
+    val fxDisplay = rememberFxDisplay()
+    val quality = selectedQuality.effective(fxDisplay.powerSaving)
     val theme = LocalAppearance.current
     val look = display.look
     val appearance = look.palette?.let {
@@ -142,15 +145,20 @@ internal fun FullPlayer(
         val atmosphereAlpha by transition.animateFloat(transitionSpec = { tween(visualDuration) }, label = "Atmosphere opacity") {
             if (it == PlayerVisualization.ATMOSPHERE) 1f else 0f
         }
-        val hasVisuals = transition.currentState != PlayerVisualization.CLASSIC || transition.targetState != PlayerVisualization.CLASSIC
+        val from = transition.currentState
+        val to = transition.targetState
+        val hasVisuals = from != PlayerVisualization.CLASSIC || to != PlayerVisualization.CLASSIC
+        val pureSound = from == PlayerVisualization.PURE_SOUND || to == PlayerVisualization.PURE_SOUND
+        val needsSpectrum = (pureSound && settings.mode.usesSpectrum) || from == PlayerVisualization.ORBIT ||
+            to == PlayerVisualization.ORBIT || from == PlayerVisualization.SPECTRUM || to == PlayerVisualization.SPECTRUM
         val live = display.background.copy(intensity = display.background.intensity * look.intensity)
         val artGlow = appearance.glow * look.intensity
-        val interactive = rememberScreenInteractive(visible && (hasVisuals || live.isVisible))
-        val feed = rememberVisualizerFeed(visible && (hasVisuals || live.needsAudio),
-            state.audioPlaying, settings, interactive)
+        val interactive = fxDisplay.interactive
+        val feed = rememberVisualizerFeed(visible && (hasVisuals || live.needsAudio), state.audioPlaying,
+            settings, quality, interactive, needsSpectrum, pureSound && settings.mode == VisualizerMode.WAVE)
         val visualTint by remember(accent, tint) { derivedStateOf { lerp(accent, tint.value, .65f) } }
         Box(Modifier.fillMaxSize().background(background).testTag("full-player")) {
-            if (appearance.blur > 0 && appearance.artworkColors && artGlow > 0f) {
+            if (quality.backgroundLayers > 1 && appearance.blur > 0 && appearance.artworkColors && artGlow > 0f) {
                 Crossfade(art?.image, Modifier.matchParentSize().blur(appearance.blur.dp),
                     tween(motionDuration(260, appearance.motion)), label = "Artwork backdrop") { image ->
                     if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
@@ -173,17 +181,18 @@ internal fun FullPlayer(
                     BackgroundPalette.THEME -> lerp(accent, panel, .40f)
                     BackgroundPalette.CUSTOM -> rgbColor(live.colorTwo)
                 }
-                LiveBackground(live, primary, secondary, feed, visible, interactive, Modifier.matchParentSize())
+                LiveBackground(live, primary, secondary, feed, quality, state.audioPlaying, visible, interactive,
+                    Modifier.matchParentSize())
             }
             if (live.mode != LiveBackgroundMode.STATIC && live.dim > 0f) {
                 Box(Modifier.matchParentSize().background(background.copy(alpha = live.dim)))
             }
             if (transition.currentState == PlayerVisualization.ATMOSPHERE || transition.targetState == PlayerVisualization.ATMOSPHERE) {
-                VisualizerCanvas(feed, fxSettings, Modifier.matchParentSize().graphicsLayer { alpha = atmosphereAlpha }
+                VisualizerCanvas(feed, fxSettings, quality, Modifier.matchParentSize().graphicsLayer { alpha = atmosphereAlpha }
                     .testTag("player-atmosphere"), mode = VisualizerMode.PULSE, tint = visualTint, ambient = true)
             }
             PlayerDeck(
-                header = { PlayerTopBar(model, display, theme, collapse) },
+                header = { PlayerTopBar(model, display, theme, selectedQuality, quality, collapse) },
                 artwork = {
                     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (maxHeight > 0.dp) {
@@ -207,13 +216,13 @@ internal fun FullPlayer(
                                         Box(Modifier.size(coverSize), contentAlignment = Alignment.Center) {
                                             when (layout) {
                                                 PlayerVisualization.PURE_SOUND -> {
-                                                    VisualizerCanvas(feed, fxSettings,
+                                                    VisualizerCanvas(feed, fxSettings, quality,
                                                         Modifier.fillMaxSize().testTag("player-visual-signal"), tint = visualTint)
                                                     if (coverSize >= 96.dp) VisualizerStatus(feed, state.audioPlaying,
                                                         Modifier.padding(Pulse.smallSpace))
                                                 }
                                                 PlayerVisualization.ORBIT -> {
-                                                    VisualizerCanvas(feed, fxSettings,
+                                                    VisualizerCanvas(feed, fxSettings, quality,
                                                         Modifier.fillMaxSize().testTag("player-visual-signal"),
                                                         mode = VisualizerMode.CIRCLE, tint = visualTint, ringRadius = .35f)
                                                     PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize(.68f).clip(shape))
@@ -222,7 +231,7 @@ internal fun FullPlayer(
                                             }
                                         }
                                         if (spectrum) {
-                                            VisualizerCanvas(feed, fxSettings, Modifier.fillMaxWidth().height(spectrumHeight)
+                                            VisualizerCanvas(feed, fxSettings, quality, Modifier.fillMaxWidth().height(spectrumHeight)
                                                 .testTag("player-visual-signal"), mode = VisualizerMode.SPECTRUM, tint = visualTint)
                                         }
                                     }

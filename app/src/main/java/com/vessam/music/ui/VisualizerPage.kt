@@ -43,7 +43,11 @@ internal fun VisualizerPage(model: MusicViewModel, visible: Boolean, playing: Bo
     val context = LocalContext.current
     val settings by model.visualizer.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    val feed = rememberVisualizerFeed(visible, playing, settings)
+    val selectedQuality by model.fxQuality.collectAsStateWithLifecycle()
+    val display = rememberFxDisplay()
+    val quality = selectedQuality.effective(display.powerSaving)
+    val feed = rememberVisualizerFeed(visible, playing, settings, quality, display.interactive,
+        settings.mode.usesSpectrum, settings.mode == VisualizerMode.WAVE)
 
     DisposableEffect(context) {
         val window = context.findActivity()?.window
@@ -61,14 +65,20 @@ internal fun VisualizerPage(model: MusicViewModel, visible: Boolean, playing: Bo
         }
         VisualizerModePicker(settings.mode, model::setVisualizer, Modifier.padding(bottom = Pulse.smallSpace))
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            VisualizerCanvas(feed, settings, Modifier.fillMaxSize().testTag("visualizer-signal"))
+            VisualizerCanvas(feed, settings, quality, Modifier.fillMaxSize().testTag("visualizer-signal"))
             VisualizerStatus(feed, playing)
         }
     }
     if (showSettings) AlertDialog(
         onDismissRequest = { showSettings = false }, shape = CardShape, containerColor = Panel,
         title = { Text(stringResource(R.string.visualizer_effects)) },
-        text = { VisualizerOptions(settings, model::setVisualizer) },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FxQualityChoices(selectedQuality, quality, model::setFxQuality)
+                VisualizerOptions(settings, model::setVisualizer)
+            }
+        },
         confirmButton = { PulseButton(stringResource(R.string.visualizer_done), { showSettings = false }) }
     )
 
@@ -88,8 +98,7 @@ internal fun VisualizerOptions(
     save: ((VisualizerSettings) -> VisualizerSettings) -> Unit,
     inPlayer: Boolean = false
 ) {
-    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (inPlayer && settings.playerMode == PlayerVisualization.PURE_SOUND) {
             VisualizerModePicker(settings.mode, save)
         }

@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.vessam.music.effects.FxQuality
 import com.vessam.music.visualizer.SignalAnalysis
 import com.vessam.music.visualizer.VisualSignal
 import com.vessam.music.visualizer.VisualizerEnvelope
@@ -26,27 +27,36 @@ internal data class VisualizerFrame(val signal: VisualSignal, val opacity: Float
 
 internal class VisualizerFeed(val frame: State<VisualizerFrame?>, val waiting: State<Boolean>)
 
+internal data class FxDisplayState(val interactive: Boolean, val powerSaving: Boolean)
+
 @Composable
-internal fun rememberScreenInteractive(enabled: Boolean): Boolean {
+internal fun rememberFxDisplay(): FxDisplayState {
     val context = LocalContext.current
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
-    var interactive by remember(power) { mutableStateOf(power.isInteractive) }
+    val owner = LocalLifecycleOwner.current
+    fun current() = FxDisplayState(power.isInteractive, power.isPowerSaveMode)
+    var state by remember(power) { mutableStateOf(current()) }
 
-    DisposableEffect(context, enabled) {
-        if (!enabled) return@DisposableEffect onDispose {}
-        interactive = power.isInteractive
+    DisposableEffect(context, owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) state = current()
+        }
+        owner.lifecycle.addObserver(observer)
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                interactive = power.isInteractive
-            }
+            override fun onReceive(context: Context, intent: Intent) { state = current() }
         }
         ContextCompat.registerReceiver(context, receiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose { context.unregisterReceiver(receiver) }
+        state = current()
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            context.unregisterReceiver(receiver)
+        }
     }
-    return interactive
+    return state
 }
 
 @Composable
@@ -54,11 +64,16 @@ internal fun rememberVisualizerFeed(
     enabled: Boolean,
     playing: Boolean,
     settings: VisualizerSettings,
-    interactive: Boolean = rememberScreenInteractive(enabled)
+    quality: FxQuality,
+    interactive: Boolean,
+    needsSpectrum: Boolean,
+    needsWave: Boolean
 ): VisualizerFeed {
     val owner = LocalLifecycleOwner.current
-    val rate = settings.frameRate
+    val rate = quality.cap(settings.frameRate)
     val currentSettings by rememberUpdatedState(settings)
+    val bands by rememberUpdatedState(if (needsSpectrum) minOf(settings.bands, quality.spectrumBands) else 0)
+    val wavePoints by rememberUpdatedState(if (needsWave) quality.wavePoints else 0)
     val frame = remember { mutableStateOf<VisualizerFrame?>(null) }
     val waiting = remember { mutableStateOf(true) }
 
@@ -90,11 +105,12 @@ internal fun rememberVisualizerFeed(
                             val elapsed = if (previousFrame == 0L) 1f / rate.fps else (now - previousFrame) / 1e9f
                             previousFrame = now
                             val config = currentSettings
+                            val bandCount = bands
+                            val pointCount = wavePoints
                             val signal = withContext(Dispatchers.Default) {
-                                envelope.apply(analysis.apply(audio, config.bands), config, elapsed)
+                                envelope.apply(analysis.apply(audio, bandCount, pointCount), config, elapsed)
                             }
                             frame.value = VisualizerFrame(signal)
-                            delay(rate.delayMillis)
                         }
                     } finally {
                         playbackCapture.close(capture)

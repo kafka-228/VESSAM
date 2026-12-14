@@ -28,17 +28,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vessam.music.MusicViewModel
 import com.vessam.music.R
 import com.vessam.music.appearance.Appearance
+import com.vessam.music.effects.FxQuality
 import com.vessam.music.effects.PlayerPresentation
 import com.vessam.music.effects.factoryPlayerPresets
 import com.vessam.music.visualizer.PlayerVisualization
 
-private enum class PlayerPanel { MODE, EFFECTS, BACKGROUND, PRESETS, CROSSFADE, SLEEP }
+private enum class PlayerPanel { MODE, EFFECTS, BACKGROUND, QUALITY, PRESETS, CROSSFADE, SLEEP }
 
 @Composable
 internal fun PlayerTopBar(
     model: MusicViewModel,
     presentation: PlayerPresentation,
     theme: Appearance,
+    selectedQuality: FxQuality,
+    effectiveQuality: FxQuality,
     collapse: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -89,6 +92,8 @@ internal fun PlayerTopBar(
                         R.drawable.ic_pulse_equalizer, "player-visualization-settings") { showPanel(PlayerPanel.EFFECTS) }
                     PlayerMenuItem(stringResource(R.string.live_background),
                         R.drawable.ic_pulse_visualizer, "open-live-background") { showPanel(PlayerPanel.BACKGROUND) }
+                    PlayerMenuItem(stringResource(R.string.fx_quality), R.drawable.ic_pulse_settings,
+                        "open-fx-quality") { showPanel(PlayerPanel.QUALITY) }
                     val fadeLabel = if (crossfade == 0) stringResource(R.string.crossfade)
                         else stringResource(R.string.crossfade_active, crossfade)
                     PlayerMenuItem(fadeLabel, R.drawable.ic_pulse_crossfade, "open-crossfade") { showPanel(PlayerPanel.CROSSFADE) }
@@ -124,7 +129,11 @@ internal fun PlayerTopBar(
         PlayerPanel.EFFECTS -> AlertDialog(
             onDismissRequest = close, shape = CardShape, containerColor = Panel,
             title = { Text(stringResource(R.string.visualizer_effects)) },
-            text = { VisualizerOptions(settings, model::setVisualizer, inPlayer = true) },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    VisualizerOptions(settings, model::setVisualizer, inPlayer = true)
+                }
+            },
             confirmButton = {
                 TextButton(close, Modifier.testTag("close-player-visualization-settings")) {
                     Text(stringResource(R.string.visualizer_done))
@@ -132,6 +141,18 @@ internal fun PlayerTopBar(
             }
         )
         PlayerPanel.BACKGROUND -> LiveBackgroundPanel(presentation.background, model::setLiveBackground, close)
+        PlayerPanel.QUALITY -> AlertDialog(
+            onDismissRequest = close, shape = CardShape, containerColor = Panel,
+            title = { Text(stringResource(R.string.fx_quality)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    FxQualityChoices(selectedQuality, effectiveQuality, model::setFxQuality, showTitle = false)
+                }
+            },
+            confirmButton = {
+                TextButton(close, Modifier.testTag("close-fx-quality")) { Text(stringResource(R.string.visualizer_done)) }
+            }
+        )
         PlayerPanel.PRESETS -> PlayerPresetPanel(model, presentation.look, theme, close)
         PlayerPanel.CROSSFADE -> CrossfadePanel(crossfade, model::setCrossfade, close)
         PlayerPanel.SLEEP -> SleepTimerPanel(model, close)

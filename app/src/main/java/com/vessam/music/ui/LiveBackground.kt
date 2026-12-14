@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.vessam.music.effects.FxFramePacer
+import com.vessam.music.effects.FxQuality
 import com.vessam.music.effects.LiveBackgroundMode
 import com.vessam.music.effects.LiveBackgroundSettings
 import com.vessam.music.effects.backgroundEnergy
@@ -34,6 +36,8 @@ internal fun LiveBackground(
     palettePrimary: Color,
     paletteSecondary: Color,
     feed: VisualizerFeed,
+    quality: FxQuality,
+    playing: Boolean,
     visible: Boolean,
     interactive: Boolean,
     modifier: Modifier = Modifier
@@ -44,34 +48,31 @@ internal fun LiveBackground(
     var energy by remember { mutableFloatStateOf(0f) }
     val motion = LocalAppearance.current.motion
 
+    var activity by remember { mutableFloatStateOf(0f) }
     val animating = settings.needsAudio || (settings.speed > 0f && motion > 0f)
-    LaunchedEffect(owner, visible, interactive, animating, motion) {
-        if (!visible || !interactive || !animating) {
+    LaunchedEffect(owner, visible, interactive, animating, motion, quality, playing) {
+        if (!visible || !interactive) {
             energy = 0f
+            activity = 0f
             return@LaunchedEffect
         }
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var previous = 0L
-            try {
-                while (true) {
-                    delay(32)
-                    withFrameNanos { now ->
-                        val elapsed = now - previous
-                        if (previous == 0L) {
-                            previous = now
-                        } else {
-                            val seconds = (elapsed / 1e9f).coerceAtMost(.08f)
-                            previous = now
-                            val frame = if (current.reactive) feed.frame.value else null
-                            val rms = frame?.let { it.signal.rms * it.opacity } ?: 0f
-                            energy = backgroundEnergy(energy, rms, current.sensitivity, seconds)
-                            phase = (phase + seconds * current.speed * motion * .64f) % (TURN * 12)
-                        }
-                    }
+            val clock = FxFramePacer(quality.frameRate)
+            // An idle backdrop keeps its composition and stops requesting frames.
+            while ((playing && animating) || activity > .005f || energy > .005f) {
+                delay(8)
+                withFrameNanos { now ->
+                    val seconds = clock.step(now) ?: return@withFrameNanos
+                    val frame = if (current.reactive) feed.frame.value else null
+                    val rms = frame?.let { it.signal.rms * it.opacity } ?: 0f
+                    energy = backgroundEnergy(energy, rms, current.sensitivity, seconds)
+                    val target = if (playing && animating) 1f else 0f
+                    activity += (target - activity) * (1f - kotlin.math.exp(-seconds / .24f))
+                    phase = (phase + seconds * activity * current.speed * motion * .64f) % (TURN * 12)
                 }
-            } finally {
-                energy = 0f
             }
+            energy = 0f
+            activity = 0f
         }
     }
 
@@ -89,20 +90,24 @@ internal fun LiveBackground(
         val wave = Path()
         val random = Random(213)
         val particles = if (settings.mode == LiveBackgroundMode.NEBULA)
-            FloatArray(settings.particles * 4) { random.nextFloat() } else FloatArray(0)
+            FloatArray(minOf(settings.particles, quality.backgroundParticles) * 4) { random.nextFloat() } else FloatArray(0)
         val level = settings.intensity
+        val wideRibbon = Stroke(shortest * (.08f + softness * .13f))
+        val narrowRibbon = Stroke(shortest * (.022f + softness * .028f))
+        val ringStroke = Stroke(shortest * (.009f + .01f * softness))
+        val layers = quality.backgroundLayers
 
         onDrawBehind {
-            if (shortest <= 0f || level <= 0f) return@onDrawBehind
+            if (!visible || !interactive || shortest <= 0f || level <= 0f) return@onDrawBehind
             val t = phase
             val signal = energy
-            val strength = level * (.76f + .24f * signal)
+            val strength = level * (.42f + .34f * activity + .24f * signal)
             when (settings.mode) {
                 LiveBackgroundMode.STATIC -> Unit
                 LiveBackgroundMode.AURORA -> {
                     blob(secondGlow, width * (.52f + .18f * sin(t / 2)), height * .38f,
                         width * .8f, height * .46f, strength * .44f)
-                    for (i in 0..2) {
+                    for (i in 0 until layers) {
                         val band = height * (.27f + i * .15f)
                         val sway = height * .10f
                         val shift = sin(t + i * .85f) * sway
@@ -110,16 +115,15 @@ internal fun LiveBackground(
                         wave.moveTo(-width * .14f, band + shift)
                         wave.cubicTo(width * .32f, band - sway + shift, width * .52f,
                             band + sway * cos(t * 2f + i), width * 1.14f, band - shift - sway)
-                        drawPath(wave, ribbon, alpha = strength * .12f,
-                            style = Stroke(shortest * (.08f + softness * .13f)))
+                        if (layers > 1) drawPath(wave, ribbon, alpha = strength * .12f, style = wideRibbon)
                         drawPath(wave, ribbon, alpha = strength * (.20f + signal * .11f),
-                            style = Stroke(shortest * (.022f + softness * .028f)))
+                            style = narrowRibbon)
                     }
                 }
                 LiveBackgroundMode.NEBULA -> {
                     blob(firstGlow, width * (.24f + .15f * sin(t)), height * (.32f + .12f * cos(t / 2)),
                         width * .86f, height * .46f, strength * .54f)
-                    blob(secondGlow, width * (.74f + .12f * cos(t / 2)), height * (.56f + .08f * sin(t)),
+                    if (layers > 1) blob(secondGlow, width * (.74f + .12f * cos(t / 2)), height * (.56f + .08f * sin(t)),
                         width * .78f, height * .48f, strength * .59f)
                     for (i in particles.indices step 4) {
                         val x = (particles[i] + .025f * sin(t + particles[i + 2] * TURN)) * width
@@ -130,7 +134,7 @@ internal fun LiveBackground(
                     }
                 }
                 LiveBackgroundMode.LIQUID -> {
-                    for (i in 0..1) {
+                    for (i in 0 until minOf(layers, 2)) {
                         val band = height * (.29f + i * .23f)
                         val swell = height * (.16f + .05f * signal)
                         val shift = sin(t / 2 + i * 1.3f) * swell
@@ -152,11 +156,11 @@ internal fun LiveBackground(
                     blob(secondGlow, width * .50f, height * .54f, width * (scale + .31f), height * scale, strength * .40f)
                     blob(firstGlow, width * .50f, height * .47f, width * scale, height * scale * .76f,
                         strength * (.33f + .28f * signal))
-                    for (i in 0..1) {
+                    for (i in 0 until minOf(layers, 2)) {
                         val growth = 1f + .032f * i + .10f * breath + .19f * signal
                         drawCircle(if (i == 0) primary else secondary, shortest * (.27f + i * .10f) * growth,
                             center = Offset(width * .5f, height * .49f),
-                            alpha = strength * (.10f + .10f * signal), style = Stroke(shortest * (.009f + .01f * softness)))
+                            alpha = strength * (.10f + .10f * signal), style = ringStroke)
                     }
                 }
             }

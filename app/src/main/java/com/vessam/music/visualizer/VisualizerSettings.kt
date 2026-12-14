@@ -1,7 +1,11 @@
 package com.vessam.music.visualizer
 
 // Existing enum names are also DataStore values.
-enum class VisualizerMode { SPECTRUM, MIRROR_SPECTRUM, WAVE, CIRCLE, PARTICLES, PULSE }
+enum class VisualizerMode {
+    SPECTRUM, MIRROR_SPECTRUM, WAVE, CIRCLE, PARTICLES, PULSE;
+
+    internal val usesSpectrum get() = this != WAVE && this != PULSE
+}
 enum class PlayerVisualization { CLASSIC, SPECTRUM, ORBIT, ATMOSPHERE, PURE_SOUND }
 
 enum class VisualizerFrameRate(val fps: Int) {
