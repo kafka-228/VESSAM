@@ -198,4 +198,26 @@
     <string name="visualizer_solid">Solid color</string>
     <string name="visualizer_gradient">Gradient</string>
     <string name="visualizer_dynamic">Dynamic</string>
+    <string name="player_presets">Player presets</string>
+    <string name="manage_player_presets">Manage presets</string>
+    <string name="player_look">Cover and palette</string>
+    <string name="player_custom_palette">Custom player palette</string>
+    <string name="player_cover_shape">Cover shape</string>
+    <string name="player_cover_default">Automatic</string>
+    <string name="player_cover_rounded">Rounded</string>
+    <string name="player_cover_circle">Circle</string>
+    <string name="player_cover_square">Square</string>
+    <string name="player_cover_size">Cover size</string>
+    <string name="player_fx_level">Overall effect intensity</string>
+    <string name="save_current_player_preset">Save current look</string>
+    <string name="saved_player_presets">My presets</string>
+    <string name="copy_player_preset">Duplicate preset</string>
+    <string name="reset_player_presentation">Restore defaults</string>
+    <string name="reset_player_presentation_confirm">Restore the default player look and effects?</string>
+    <string name="delete_player_preset">Delete preset “%1$s”?</string>
+    <string name="player_preset_name">Preset name</string>
+    <string name="player_preset_actions">Preset actions</string>
+    <string name="player_preset_error">Could not save the player preset change.</string>
+    <string name="player_preset_import_error">Could not import this VESSAM preset.</string>
+    <string name="player_preset_export_error">Could not export the player preset.</string>
 </resources>

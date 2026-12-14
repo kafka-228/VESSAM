@@ -205,6 +205,16 @@ class BackgroundPlaybackTest {
             ui.onNodeWithTag("background-mode-STATIC").performScrollTo().activate()
             ui.onNodeWithTag("close-live-background").activate()
             ui.waitUntil(15000) { !playbackCapture.isActive }
+            openPlayerMenuItem("open-player-presets")
+            ui.onNodeWithTag("quick-preset-cosmos").performScrollTo().activate()
+            ui.waitUntil(15000) { playbackCapture.isActive &&
+                ui.onAllNodesWithTag("player-layout-ORBIT").fetchSemanticsNodes().isNotEmpty() &&
+                ui.onAllNodesWithTag("live-background-NEBULA").fetchSemanticsNodes().isNotEmpty() }
+            awaitController(remote, "Applying Cosmos must keep the track playing") { it.isPlaying && it.mediaItemCount > 0 }
+            openPlayerMenuItem("open-player-presets")
+            ui.onNodeWithTag("quick-preset-void").performScrollTo().activate()
+            ui.waitUntil(15000) { !playbackCapture.isActive &&
+                ui.onAllNodesWithTag("player-layout-CLASSIC").fetchSemanticsNodes().isNotEmpty() }
             val like = ui.onNodeWithTag("player-favorite")
             like.activate()
             ui.waitUntil(15000) { runCatching { like.assertIsSelected() }.isSuccess }

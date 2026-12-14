@@ -39,6 +39,12 @@ import com.vessam.music.playback.MAX_CROSSFADE_SECONDS
 import com.vessam.music.playback.crossfadeSecondsKey
 import com.vessam.music.effects.LiveBackgroundPreferences
 import com.vessam.music.effects.LiveBackgroundSettings
+import com.vessam.music.effects.PlayerLook
+import com.vessam.music.effects.PlayerPresentation
+import com.vessam.music.effects.PlayerPreset
+import com.vessam.music.effects.PlayerPresetFile
+import com.vessam.music.effects.PlayerPresetPreferences
+import com.vessam.music.effects.PLAYER_PRESET_FILE_LIMIT
 import com.vessam.music.visualizer.VisualizerPreferences
 import com.vessam.music.visualizer.VisualizerSettings
 import java.time.ZonedDateTime
@@ -152,11 +158,71 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val liveBackgroundPreferences = LiveBackgroundPreferences(preferences)
-    internal val liveBackground = liveBackgroundPreferences.settings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LiveBackgroundSettings())
-
     internal fun setLiveBackground(change: (LiveBackgroundSettings) -> LiveBackgroundSettings) {
         viewModelScope.launch { liveBackgroundPreferences.update(change) }
+    }
+
+    private val playerPresets = PlayerPresetPreferences(preferences)
+    internal val playerPresentation = playerPresets.presentation
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlayerPresentation())
+    internal val savedPlayerPresets = playerPresets.saved
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    internal fun applyPlayerPreset(value: PlayerPresentation, complete: (Boolean) -> Unit) = presetAction(complete) {
+        playerPresets.apply(value)
+        true
+    }
+
+    internal fun editPlayerLook(change: (PlayerLook) -> PlayerLook, complete: (Boolean) -> Unit) = presetAction(complete) {
+        playerPresets.editLook(change)
+        true
+    }
+
+    internal fun savePlayerPreset(name: String, complete: (Boolean) -> Unit) =
+        presetAction(complete) { playerPresets.saveCurrent(name) }
+
+    internal fun copyPlayerPreset(preset: PlayerPreset, name: String, complete: (Boolean) -> Unit) =
+        presetAction(complete) { playerPresets.copy(preset, name) }
+
+    internal fun renamePlayerPreset(id: String, name: String, complete: (Boolean) -> Unit) =
+        presetAction(complete) { playerPresets.rename(id, name) }
+
+    internal fun deletePlayerPreset(id: String, complete: (Boolean) -> Unit) = presetAction(complete) {
+        playerPresets.delete(id)
+        true
+    }
+
+    internal fun importPlayerPreset(uri: Uri, complete: (Boolean) -> Unit) = presetAction(complete) {
+        val preset = withContext(Dispatchers.IO) {
+            getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                val bytes = ByteArray(PLAYER_PRESET_FILE_LIMIT + 1)
+                var size = 0
+                while (size < bytes.size) {
+                    val count = input.read(bytes, size, bytes.size - size)
+                    if (count <= 0) break
+                    size += count
+                }
+                if (size <= PLAYER_PRESET_FILE_LIMIT) PlayerPresetFile.decode(String(bytes, 0, size, Charsets.UTF_8))
+                else null
+            }
+        }
+        preset != null && playerPresets.copy(preset, preset.name)
+    }
+
+    internal fun exportPlayerPreset(uri: Uri, preset: PlayerPreset, complete: (Boolean) -> Unit) = presetAction(complete) {
+        withContext(Dispatchers.IO) {
+            getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use {
+                it.write(PlayerPresetFile.encode(preset).toByteArray(Charsets.UTF_8))
+                true
+            } ?: false
+        }
+    }
+
+    private fun presetAction(complete: (Boolean) -> Unit, action: suspend () -> Boolean) {
+        viewModelScope.launch {
+            val success = try { action() } catch (_: IOException) { false } catch (_: SecurityException) { false }
+            complete(success)
+        }
     }
 
     private val equalizerPreferences = EqualizerPreferences(preferences)

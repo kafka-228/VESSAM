@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -50,6 +51,7 @@ import com.vessam.music.MusicViewModel
 import com.vessam.music.R
 import com.vessam.music.Transport
 import com.vessam.music.effects.BackgroundPalette
+import com.vessam.music.effects.CoverShape
 import com.vessam.music.effects.LiveBackgroundMode
 import com.vessam.music.visualizer.PlayerVisualization
 import com.vessam.music.visualizer.VisualizerMode
@@ -117,147 +119,162 @@ internal fun FullPlayer(
             playerArtwork(readable)
         }
     }
-    val appearance = LocalAppearance.current
-    val accent = Accent
-    val background = Background
-    val panel = Panel
-    val compact = appearance.playerStyle == PlayerStyle.COMPACT
-    val tint = animateColorAsState(
-        if (appearance.artworkColors) art?.tint ?: accent else accent,
-        tween(motionDuration(300, appearance.motion)), label = "Artwork palette"
-    )
-    val feedback = playerHaptic()
-    val settings by model.visualizer.collectAsStateWithLifecycle()
-    val transition = updateTransition(settings.playerMode, label = "Player visual layout")
-    val visualDuration = motionDuration(250, appearance.motion)
-    val atmosphereAlpha by transition.animateFloat(transitionSpec = { tween(visualDuration) }, label = "Atmosphere opacity") {
-        if (it == PlayerVisualization.ATMOSPHERE) 1f else 0f
-    }
-    val hasVisuals = transition.currentState != PlayerVisualization.CLASSIC || transition.targetState != PlayerVisualization.CLASSIC
-    val live by model.liveBackground.collectAsStateWithLifecycle()
-    val interactive = rememberScreenInteractive(visible && (hasVisuals || live.isVisible))
-    val feed = rememberVisualizerFeed(visible && (hasVisuals || live.needsAudio),
-        state.audioPlaying, settings, interactive)
-    val visualTint by remember(accent, tint) { derivedStateOf { lerp(accent, tint.value, .65f) } }
-    Box(Modifier.fillMaxSize().testTag("full-player")) {
-        if (appearance.blur > 0 && appearance.artworkColors && appearance.glow > 0f) {
-            Crossfade(art?.image, Modifier.matchParentSize().blur(appearance.blur.dp),
-                tween(motionDuration(260, appearance.motion)), label = "Artwork backdrop") { image ->
-                if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                    alpha = appearance.glow * .28f)
+    val display by model.playerPresentation.collectAsStateWithLifecycle()
+    val theme = LocalAppearance.current
+    val look = display.look
+    val appearance = look.palette?.let {
+        theme.copy(accent = it.accent, background = it.background, artworkColors = false)
+    } ?: theme
+    VessamTheme(appearance) {
+        val accent = Accent
+        val background = Background
+        val panel = Panel
+        val compact = appearance.playerStyle == PlayerStyle.COMPACT
+        val tint = animateColorAsState(
+            if (appearance.artworkColors) art?.tint ?: accent else accent,
+            tween(motionDuration(300, appearance.motion)), label = "Artwork palette"
+        )
+        val feedback = playerHaptic()
+        val settings = display.visualizer
+        val fxSettings = settings.copy(intensity = settings.intensity * look.intensity)
+        val transition = updateTransition(settings.playerMode, label = "Player visual layout")
+        val visualDuration = motionDuration(250, appearance.motion)
+        val atmosphereAlpha by transition.animateFloat(transitionSpec = { tween(visualDuration) }, label = "Atmosphere opacity") {
+            if (it == PlayerVisualization.ATMOSPHERE) 1f else 0f
+        }
+        val hasVisuals = transition.currentState != PlayerVisualization.CLASSIC || transition.targetState != PlayerVisualization.CLASSIC
+        val live = display.background.copy(intensity = display.background.intensity * look.intensity)
+        val artGlow = appearance.glow * look.intensity
+        val interactive = rememberScreenInteractive(visible && (hasVisuals || live.isVisible))
+        val feed = rememberVisualizerFeed(visible && (hasVisuals || live.needsAudio),
+            state.audioPlaying, settings, interactive)
+        val visualTint by remember(accent, tint) { derivedStateOf { lerp(accent, tint.value, .65f) } }
+        Box(Modifier.fillMaxSize().background(background).testTag("full-player")) {
+            if (appearance.blur > 0 && appearance.artworkColors && artGlow > 0f) {
+                Crossfade(art?.image, Modifier.matchParentSize().blur(appearance.blur.dp),
+                    tween(motionDuration(260, appearance.motion)), label = "Artwork backdrop") { image ->
+                    if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                        alpha = artGlow * .28f)
+                }
             }
-        }
-        Box(Modifier.matchParentSize().drawWithCache {
-            val gradient = Brush.radialGradient(listOf(tint.value.copy(alpha = appearance.glow), background),
-                center = Offset(size.width / 2, size.height * .18f), radius = size.maxDimension * .78f)
-            onDrawBehind { drawRect(gradient) }
-        })
-        if (live.isVisible) {
-            val primary = when (live.palette) {
-                BackgroundPalette.ARTWORK -> art?.tint ?: accent
-                BackgroundPalette.THEME -> accent
-                BackgroundPalette.CUSTOM -> rgbColor(live.colorOne)
+            Box(Modifier.matchParentSize().drawWithCache {
+                val gradient = Brush.radialGradient(listOf(tint.value.copy(alpha = artGlow), background),
+                    center = Offset(size.width / 2, size.height * .18f), radius = size.maxDimension * .78f)
+                onDrawBehind { drawRect(gradient) }
+            })
+            if (live.isVisible) {
+                val primary = when (live.palette) {
+                    BackgroundPalette.ARTWORK -> art?.tint ?: accent
+                    BackgroundPalette.THEME -> accent
+                    BackgroundPalette.CUSTOM -> rgbColor(live.colorOne)
+                }
+                val secondary = when (live.palette) {
+                    BackgroundPalette.ARTWORK -> art?.secondary ?: lerp(accent, panel, .40f)
+                    BackgroundPalette.THEME -> lerp(accent, panel, .40f)
+                    BackgroundPalette.CUSTOM -> rgbColor(live.colorTwo)
+                }
+                LiveBackground(live, primary, secondary, feed, visible, interactive, Modifier.matchParentSize())
             }
-            val secondary = when (live.palette) {
-                BackgroundPalette.ARTWORK -> art?.secondary ?: lerp(accent, panel, .40f)
-                BackgroundPalette.THEME -> lerp(accent, panel, .40f)
-                BackgroundPalette.CUSTOM -> rgbColor(live.colorTwo)
+            if (live.mode != LiveBackgroundMode.STATIC && live.dim > 0f) {
+                Box(Modifier.matchParentSize().background(background.copy(alpha = live.dim)))
             }
-            LiveBackground(live, primary, secondary, feed, visible, interactive, Modifier.matchParentSize())
-        }
-        if (live.mode != LiveBackgroundMode.STATIC && live.dim > 0f) {
-            Box(Modifier.matchParentSize().background(background.copy(alpha = live.dim)))
-        }
-        if (transition.currentState == PlayerVisualization.ATMOSPHERE || transition.targetState == PlayerVisualization.ATMOSPHERE) {
-            VisualizerCanvas(feed, settings, Modifier.matchParentSize().graphicsLayer { alpha = atmosphereAlpha }
-                .testTag("player-atmosphere"), mode = VisualizerMode.PULSE, tint = visualTint, ambient = true)
-        }
-        PlayerDeck(
-            header = { PlayerTopBar(model, settings, live, collapse) },
-            artwork = {
-                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (maxHeight > 0.dp) {
-                        val spectrumHeight = (maxHeight * .18f).coerceAtMost(44.dp)
-                        val coverLimit = if (compact) 208.dp else 360.dp
-                        val availableWidth = maxWidth
-                        val availableHeight = maxHeight
-                        Box(artworkMotion.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            transition.Crossfade(animationSpec = tween(visualDuration)) { layout ->
-                                val spectrum = layout == PlayerVisualization.SPECTRUM
-                                val coverSize = minOf(coverLimit, availableWidth,
-                                    availableHeight - if (spectrum) spectrumHeight else 0.dp)
-                                Column(Modifier.width(coverSize).testTag("player-layout-${layout.name}"),
-                                    horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box(Modifier.size(coverSize), contentAlignment = Alignment.Center) {
-                                        when (layout) {
-                                            PlayerVisualization.PURE_SOUND -> {
-                                                VisualizerCanvas(feed, settings,
-                                                    Modifier.fillMaxSize().testTag("player-visual-signal"), tint = visualTint)
-                                                if (coverSize >= 96.dp) VisualizerStatus(feed, state.audioPlaying,
-                                                    Modifier.padding(Pulse.smallSpace))
-                                            }
-                                            PlayerVisualization.ORBIT -> {
-                                                VisualizerCanvas(feed, settings,
-                                                    Modifier.fillMaxSize().testTag("player-visual-signal"),
-                                                    mode = VisualizerMode.CIRCLE, tint = visualTint, ringRadius = .35f)
-                                                PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize(.68f).clip(CircleShape))
-                                            }
-                                            else -> PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize().clip(CardShape))
-                                        }
+            if (transition.currentState == PlayerVisualization.ATMOSPHERE || transition.targetState == PlayerVisualization.ATMOSPHERE) {
+                VisualizerCanvas(feed, fxSettings, Modifier.matchParentSize().graphicsLayer { alpha = atmosphereAlpha }
+                    .testTag("player-atmosphere"), mode = VisualizerMode.PULSE, tint = visualTint, ambient = true)
+            }
+            PlayerDeck(
+                header = { PlayerTopBar(model, display, theme, collapse) },
+                artwork = {
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (maxHeight > 0.dp) {
+                            val spectrumHeight = (maxHeight * .18f).coerceAtMost(44.dp)
+                            val coverLimit = if (compact) 208.dp else 360.dp
+                            val availableWidth = maxWidth
+                            val availableHeight = maxHeight
+                            Box(artworkMotion.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                transition.Crossfade(animationSpec = tween(visualDuration)) { layout ->
+                                    val spectrum = layout == PlayerVisualization.SPECTRUM
+                                    val coverSize = minOf(coverLimit, availableWidth,
+                                        availableHeight - if (spectrum) spectrumHeight else 0.dp) * look.coverScale
+                                    val shape = when (look.coverShape) {
+                                        CoverShape.DEFAULT -> if (layout == PlayerVisualization.ORBIT) CircleShape else CardShape
+                                        CoverShape.ROUNDED -> CardShape
+                                        CoverShape.CIRCLE -> CircleShape
+                                        CoverShape.SQUARE -> RectangleShape
                                     }
-                                    if (spectrum) {
-                                        VisualizerCanvas(feed, settings, Modifier.fillMaxWidth().height(spectrumHeight)
-                                            .testTag("player-visual-signal"), mode = VisualizerMode.SPECTRUM, tint = visualTint)
+                                    Column(Modifier.width(coverSize).testTag("player-layout-${layout.name}"),
+                                        horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(Modifier.size(coverSize), contentAlignment = Alignment.Center) {
+                                            when (layout) {
+                                                PlayerVisualization.PURE_SOUND -> {
+                                                    VisualizerCanvas(feed, fxSettings,
+                                                        Modifier.fillMaxSize().testTag("player-visual-signal"), tint = visualTint)
+                                                    if (coverSize >= 96.dp) VisualizerStatus(feed, state.audioPlaying,
+                                                        Modifier.padding(Pulse.smallSpace))
+                                                }
+                                                PlayerVisualization.ORBIT -> {
+                                                    VisualizerCanvas(feed, fxSettings,
+                                                        Modifier.fillMaxSize().testTag("player-visual-signal"),
+                                                        mode = VisualizerMode.CIRCLE, tint = visualTint, ringRadius = .35f)
+                                                    PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize(.68f).clip(shape))
+                                                }
+                                                else -> PlayerCover(art?.image, tint, panel, Modifier.fillMaxSize().clip(shape))
+                                            }
+                                        }
+                                        if (spectrum) {
+                                            VisualizerCanvas(feed, fxSettings, Modifier.fillMaxWidth().height(spectrumHeight)
+                                                .testTag("player-visual-signal"), mode = VisualizerMode.SPECTRUM, tint = visualTint)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-            },
-            details = {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(state.title, style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (state.trackFailed) stringResource(R.string.file_error)
-                            else state.artist.ifBlank { stringResource(R.string.unknown_artist) },
-                            color = Muted, style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    val label = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
-                    PulseIconButton(label, { feedback(); model.favorite(id) },
-                        Modifier.testTag("player-favorite").semantics { selected = favorite }) {
-                        PulseIcon(if (favorite) R.drawable.ic_pulse_heart_filled else R.drawable.ic_pulse_heart,
-                            tint = if (favorite) Accent else Ink)
-                    }
-                }
-            },
-            transport = {
-                Column(Modifier.fillMaxWidth().testTag("player-transport"),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (state.duration > 0) PlayerProgress(state, model)
-                    Row(Modifier.widthIn(max = 360.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        PulseIconButton(stringResource(R.string.shuffle), { feedback(); model.shuffle() },
-                            Modifier.testTag("player-shuffle").semantics { selected = state.shuffle }) {
-                            PulseIcon(R.drawable.ic_pulse_shuffle, tint = if (state.shuffle) Accent else Ink)
+                },
+                details = {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(state.title, style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (state.trackFailed) stringResource(R.string.file_error)
+                                else state.artist.ifBlank { stringResource(R.string.unknown_artist) },
+                                color = Muted, style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        MediaButton(R.drawable.ic_previous, R.string.previous, state.previous, model::previous)
-                        Box(Modifier.size(56.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
-                            PlaybackToggle(state, model, MaterialTheme.colorScheme.onPrimary)
-                        }
-                        MediaButton(R.drawable.ic_next, R.string.next, state.next, model::next)
-                        PulseIconButton(stringResource(repeatLabel(state.repeat)), { feedback(); model.repeatMode() },
-                            Modifier.testTag("player-repeat").semantics { selected = state.repeat != Player.REPEAT_MODE_OFF }) {
-                            PulseIcon(if (state.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_pulse_repeat_one else R.drawable.ic_pulse_repeat,
-                                tint = if (state.repeat != Player.REPEAT_MODE_OFF) Accent else Ink)
+                        val label = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
+                        PulseIconButton(label, { feedback(); model.favorite(id) },
+                            Modifier.testTag("player-favorite").semantics { selected = favorite }) {
+                            PulseIcon(if (favorite) R.drawable.ic_pulse_heart_filled else R.drawable.ic_pulse_heart,
+                                tint = if (favorite) Accent else Ink)
                         }
                     }
-                }
-            },
-            tools = { PlayerTools(openQueue, openVisualizer, openEqualizer, openLyrics) }
-        )
+                },
+                transport = {
+                    Column(Modifier.fillMaxWidth().testTag("player-transport"),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (state.duration > 0) PlayerProgress(state, model)
+                        Row(Modifier.widthIn(max = 360.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            PulseIconButton(stringResource(R.string.shuffle), { feedback(); model.shuffle() },
+                                Modifier.testTag("player-shuffle").semantics { selected = state.shuffle }) {
+                                PulseIcon(R.drawable.ic_pulse_shuffle, tint = if (state.shuffle) Accent else Ink)
+                            }
+                            MediaButton(R.drawable.ic_previous, R.string.previous, state.previous, model::previous)
+                            Box(Modifier.size(56.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
+                                PlaybackToggle(state, model, MaterialTheme.colorScheme.onPrimary)
+                            }
+                            MediaButton(R.drawable.ic_next, R.string.next, state.next, model::next)
+                            PulseIconButton(stringResource(repeatLabel(state.repeat)), { feedback(); model.repeatMode() },
+                                Modifier.testTag("player-repeat").semantics { selected = state.repeat != Player.REPEAT_MODE_OFF }) {
+                                PulseIcon(if (state.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_pulse_repeat_one else R.drawable.ic_pulse_repeat,
+                                    tint = if (state.repeat != Player.REPEAT_MODE_OFF) Accent else Ink)
+                            }
+                        }
+                    }
+                },
+                tools = { PlayerTools(openQueue, openVisualizer, openEqualizer, openLyrics) }
+            )
+        }
     }
 }
 

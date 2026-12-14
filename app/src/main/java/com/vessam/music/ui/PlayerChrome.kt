@@ -27,20 +27,24 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vessam.music.MusicViewModel
 import com.vessam.music.R
-import com.vessam.music.effects.LiveBackgroundSettings
+import com.vessam.music.appearance.Appearance
+import com.vessam.music.effects.PlayerPresentation
+import com.vessam.music.effects.factoryPlayerPresets
 import com.vessam.music.visualizer.PlayerVisualization
-import com.vessam.music.visualizer.VisualizerSettings
 
-private enum class PlayerPanel { MODE, EFFECTS, BACKGROUND, CROSSFADE, SLEEP }
+private enum class PlayerPanel { MODE, EFFECTS, BACKGROUND, PRESETS, CROSSFADE, SLEEP }
 
 @Composable
 internal fun PlayerTopBar(
     model: MusicViewModel,
-    settings: VisualizerSettings,
-    liveBackground: LiveBackgroundSettings,
+    presentation: PlayerPresentation,
+    theme: Appearance,
     collapse: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
+    var quickPresets by remember { mutableStateOf(false) }
+    val reportPreset = presetResult()
+    val settings = presentation.visualizer
     var panel by rememberSaveable { mutableStateOf<PlayerPanel?>(null) }
     val crossfade by model.crossfadeSeconds.collectAsStateWithLifecycle()
     val feedback = playerHaptic()
@@ -59,23 +63,38 @@ internal fun PlayerTopBar(
             style = MaterialTheme.typography.titleSmall, letterSpacing = 3.sp, maxLines = 1,
             softWrap = false, overflow = TextOverflow.Ellipsis, color = Ink)
         Box {
-            PulseIconButton(stringResource(R.string.player_menu), { feedback(); menu = true },
+            PulseIconButton(stringResource(R.string.player_menu), { feedback(); quickPresets = false; menu = true },
                 Modifier.testTag("player-menu")) {
                 PulseIcon(R.drawable.ic_pulse_more)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Panel, shape = CardShape) {
-                val deadline by model.sleepDeadline.collectAsStateWithLifecycle()
-                PlayerMenuItem(stringResource(R.string.visualizer_player_mode, settings.playerMode.title),
-                    R.drawable.ic_pulse_visualizer, "choose-player-visualization") { showPanel(PlayerPanel.MODE) }
-                PlayerMenuItem(stringResource(R.string.visualizer_effects),
-                    R.drawable.ic_pulse_equalizer, "player-visualization-settings") { showPanel(PlayerPanel.EFFECTS) }
-                PlayerMenuItem(stringResource(R.string.live_background),
-                    R.drawable.ic_pulse_visualizer, "open-live-background") { showPanel(PlayerPanel.BACKGROUND) }
-                val fadeLabel = if (crossfade == 0) stringResource(R.string.crossfade)
-                    else stringResource(R.string.crossfade_active, crossfade)
-                PlayerMenuItem(fadeLabel, R.drawable.ic_pulse_crossfade, "open-crossfade") { showPanel(PlayerPanel.CROSSFADE) }
-                PlayerMenuItem(sleepTimerCountdown(deadline) ?: stringResource(R.string.sleep_timer),
-                    R.drawable.ic_pulse_timer, "open-sleep-timer") { showPanel(PlayerPanel.SLEEP) }
+                if (quickPresets) {
+                    val saved by model.savedPlayerPresets.collectAsStateWithLifecycle()
+                    PlayerMenuItem(stringResource(R.string.manage_player_presets), R.drawable.ic_pulse_settings,
+                        "manage-player-presets") { showPanel(PlayerPanel.PRESETS) }
+                    for (preset in factoryPlayerPresets + saved) {
+                        PlayerMenuItem(preset.name, R.drawable.ic_pulse_palette, "quick-preset-${preset.id}") {
+                            feedback()
+                            menu = false
+                            model.applyPlayerPreset(preset.presentation, reportPreset)
+                        }
+                    }
+                } else {
+                    PlayerMenuItem(stringResource(R.string.player_presets), R.drawable.ic_pulse_palette,
+                        "open-player-presets") { quickPresets = true }
+                    val deadline by model.sleepDeadline.collectAsStateWithLifecycle()
+                    PlayerMenuItem(stringResource(R.string.visualizer_player_mode, settings.playerMode.title),
+                        R.drawable.ic_pulse_visualizer, "choose-player-visualization") { showPanel(PlayerPanel.MODE) }
+                    PlayerMenuItem(stringResource(R.string.visualizer_effects),
+                        R.drawable.ic_pulse_equalizer, "player-visualization-settings") { showPanel(PlayerPanel.EFFECTS) }
+                    PlayerMenuItem(stringResource(R.string.live_background),
+                        R.drawable.ic_pulse_visualizer, "open-live-background") { showPanel(PlayerPanel.BACKGROUND) }
+                    val fadeLabel = if (crossfade == 0) stringResource(R.string.crossfade)
+                        else stringResource(R.string.crossfade_active, crossfade)
+                    PlayerMenuItem(fadeLabel, R.drawable.ic_pulse_crossfade, "open-crossfade") { showPanel(PlayerPanel.CROSSFADE) }
+                    PlayerMenuItem(sleepTimerCountdown(deadline) ?: stringResource(R.string.sleep_timer),
+                        R.drawable.ic_pulse_timer, "open-sleep-timer") { showPanel(PlayerPanel.SLEEP) }
+                }
             }
         }
     }
@@ -112,7 +131,8 @@ internal fun PlayerTopBar(
                 }
             }
         )
-        PlayerPanel.BACKGROUND -> LiveBackgroundPanel(liveBackground, model::setLiveBackground, close)
+        PlayerPanel.BACKGROUND -> LiveBackgroundPanel(presentation.background, model::setLiveBackground, close)
+        PlayerPanel.PRESETS -> PlayerPresetPanel(model, presentation.look, theme, close)
         PlayerPanel.CROSSFADE -> CrossfadePanel(crossfade, model::setCrossfade, close)
         PlayerPanel.SLEEP -> SleepTimerPanel(model, close)
         null -> Unit

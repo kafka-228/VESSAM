@@ -1,6 +1,7 @@
 package com.vessam.music.visualizer
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -13,29 +14,31 @@ internal class VisualizerPreferences(private val store: DataStore<Preferences>) 
     val settings = store.data.map(::readVisualizerSettings)
 
     suspend fun update(change: (VisualizerSettings) -> VisualizerSettings) {
-        store.edit {
-            val value = change(readVisualizerSettings(it)).bounded()
-            it[mode] = value.mode.name
-            it[color] = value.color.name
-            it[sensitivity] = value.sensitivity
-            it[intensity] = value.intensity
-            it[playerMode] = value.playerMode.name
-            it[glow] = value.glow
-            it[opacity] = value.opacity
-            it[frameRate] = value.frameRate.name
-            it[bands] = value.bands
-            it[thickness] = value.thickness
-            it[spacing] = value.spacing
-            it[amplitude] = value.amplitude
-            it[smoothing] = value.smoothing
-            it[attack] = value.attack
-            it[release] = value.release
-            it[rounding] = value.rounding
-            it[mirror] = value.mirror
-            val style = value.colorStyle
-            if (style == null) it.remove(colorStyle) else it[colorStyle] = style.name
-        }
+        store.edit { writeVisualizerSettings(it, change(readVisualizerSettings(it))) }
     }
+}
+
+internal fun writeVisualizerSettings(values: MutablePreferences, settings: VisualizerSettings) {
+    val value = settings.bounded()
+    values[mode] = value.mode.name
+    values[color] = value.color.name
+    values[sensitivity] = value.sensitivity
+    values[intensity] = value.intensity
+    values[playerMode] = value.playerMode.name
+    values[glow] = value.glow
+    values[opacity] = value.opacity
+    values[frameRate] = value.frameRate.name
+    values[bands] = value.bands
+    values[thickness] = value.thickness
+    values[spacing] = value.spacing
+    values[amplitude] = value.amplitude
+    values[smoothing] = value.smoothing
+    values[attack] = value.attack
+    values[release] = value.release
+    values[rounding] = value.rounding
+    values[mirror] = value.mirror
+    val style = value.colorStyle
+    if (style == null) values.remove(colorStyle) else values[colorStyle] = style.name
 }
 
 private val mode = stringPreferencesKey("visualizer_mode")

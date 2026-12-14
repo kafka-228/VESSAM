@@ -1,13 +1,13 @@
 package com.vessam.music.effects
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.flow.map
 import kotlin.math.exp
 import kotlin.math.sqrt
 
@@ -35,56 +35,56 @@ internal data class LiveBackgroundSettings(
 internal const val MAX_BACKGROUND_PARTICLES = 96
 
 internal class LiveBackgroundPreferences(private val store: DataStore<Preferences>) {
-    private val mode = stringPreferencesKey("live_background_mode")
-    private val palette = stringPreferencesKey("live_background_palette")
-    private val colorOne = intPreferencesKey("live_background_color_one")
-    private val colorTwo = intPreferencesKey("live_background_color_two")
-    private val reactive = booleanPreferencesKey("live_background_reactive")
-    private val speed = floatPreferencesKey("live_background_speed")
-    private val intensity = floatPreferencesKey("live_background_intensity")
-    private val brightness = floatPreferencesKey("live_background_brightness")
-    private val blur = floatPreferencesKey("live_background_blur")
-    private val particles = intPreferencesKey("live_background_particles")
-    private val sensitivity = floatPreferencesKey("live_background_sensitivity")
-    private val dim = floatPreferencesKey("live_background_dim")
-
-    val settings = store.data.map(::read)
-
     suspend fun update(change: (LiveBackgroundSettings) -> LiveBackgroundSettings) {
-        store.edit { values ->
-            val next = change(read(values)).bounded()
-            values[mode] = next.mode.name
-            values[palette] = next.palette.name
-            values[colorOne] = next.colorOne
-            values[colorTwo] = next.colorTwo
-            values[reactive] = next.reactive
-            values[speed] = next.speed
-            values[intensity] = next.intensity
-            values[brightness] = next.brightness
-            values[blur] = next.blur
-            values[particles] = next.particles
-            values[sensitivity] = next.sensitivity
-            values[dim] = next.dim
-        }
+        store.edit { writeLiveBackgroundSettings(it, change(readLiveBackgroundSettings(it))) }
     }
+}
 
-    private fun read(values: Preferences): LiveBackgroundSettings {
-        val defaults = LiveBackgroundSettings()
-        return LiveBackgroundSettings(
-            mode = LiveBackgroundMode.entries.firstOrNull { it.name == values[mode] } ?: defaults.mode,
-            palette = BackgroundPalette.entries.firstOrNull { it.name == values[palette] } ?: defaults.palette,
-            colorOne = values[colorOne] ?: defaults.colorOne,
-            colorTwo = values[colorTwo] ?: defaults.colorTwo,
-            reactive = values[reactive] ?: defaults.reactive,
-            speed = values[speed] ?: defaults.speed,
-            intensity = values[intensity] ?: defaults.intensity,
-            brightness = values[brightness] ?: defaults.brightness,
-            blur = values[blur] ?: defaults.blur,
-            particles = values[particles] ?: defaults.particles,
-            sensitivity = values[sensitivity] ?: defaults.sensitivity,
-            dim = values[dim] ?: defaults.dim
-        ).bounded()
-    }
+private val mode = stringPreferencesKey("live_background_mode")
+private val palette = stringPreferencesKey("live_background_palette")
+private val colorOne = intPreferencesKey("live_background_color_one")
+private val colorTwo = intPreferencesKey("live_background_color_two")
+private val reactive = booleanPreferencesKey("live_background_reactive")
+private val speed = floatPreferencesKey("live_background_speed")
+private val intensity = floatPreferencesKey("live_background_intensity")
+private val brightness = floatPreferencesKey("live_background_brightness")
+private val blur = floatPreferencesKey("live_background_blur")
+private val particles = intPreferencesKey("live_background_particles")
+private val sensitivity = floatPreferencesKey("live_background_sensitivity")
+private val dim = floatPreferencesKey("live_background_dim")
+
+internal fun writeLiveBackgroundSettings(values: MutablePreferences, settings: LiveBackgroundSettings) {
+    val next = settings.bounded()
+    values[mode] = next.mode.name
+    values[palette] = next.palette.name
+    values[colorOne] = next.colorOne
+    values[colorTwo] = next.colorTwo
+    values[reactive] = next.reactive
+    values[speed] = next.speed
+    values[intensity] = next.intensity
+    values[brightness] = next.brightness
+    values[blur] = next.blur
+    values[particles] = next.particles
+    values[sensitivity] = next.sensitivity
+    values[dim] = next.dim
+}
+
+internal fun readLiveBackgroundSettings(values: Preferences): LiveBackgroundSettings {
+    val defaults = LiveBackgroundSettings()
+    return LiveBackgroundSettings(
+        mode = LiveBackgroundMode.entries.firstOrNull { it.name == values[mode] } ?: defaults.mode,
+        palette = BackgroundPalette.entries.firstOrNull { it.name == values[palette] } ?: defaults.palette,
+        colorOne = values[colorOne] ?: defaults.colorOne,
+        colorTwo = values[colorTwo] ?: defaults.colorTwo,
+        reactive = values[reactive] ?: defaults.reactive,
+        speed = values[speed] ?: defaults.speed,
+        intensity = values[intensity] ?: defaults.intensity,
+        brightness = values[brightness] ?: defaults.brightness,
+        blur = values[blur] ?: defaults.blur,
+        particles = values[particles] ?: defaults.particles,
+        sensitivity = values[sensitivity] ?: defaults.sensitivity,
+        dim = values[dim] ?: defaults.dim
+    ).bounded()
 }
 
 private fun Float.bounded(fallback: Float, low: Float = 0f, high: Float = 1f): Float =

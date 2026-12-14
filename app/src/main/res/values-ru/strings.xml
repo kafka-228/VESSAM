@@ -198,4 +198,26 @@
     <string name="visualizer_solid">Один цвет</string>
     <string name="visualizer_gradient">Градиент</string>
     <string name="visualizer_dynamic">Динамический</string>
+    <string name="player_presets">Пресеты плеера</string>
+    <string name="manage_player_presets">Управление пресетами</string>
+    <string name="player_look">Обложка и палитра</string>
+    <string name="player_custom_palette">Своя палитра плеера</string>
+    <string name="player_cover_shape">Форма обложки</string>
+    <string name="player_cover_default">Авто</string>
+    <string name="player_cover_rounded">Скруглённая</string>
+    <string name="player_cover_circle">Круглая</string>
+    <string name="player_cover_square">Квадратная</string>
+    <string name="player_cover_size">Размер обложки</string>
+    <string name="player_fx_level">Общая интенсивность эффектов</string>
+    <string name="save_current_player_preset">Сохранить текущий вид</string>
+    <string name="saved_player_presets">Мои пресеты</string>
+    <string name="copy_player_preset">Копировать пресет</string>
+    <string name="reset_player_presentation">Восстановить стандартные</string>
+    <string name="reset_player_presentation_confirm">Восстановить стандартный вид и эффекты плеера?</string>
+    <string name="delete_player_preset">Удалить пресет «%1$s»?</string>
+    <string name="player_preset_name">Название пресета</string>
+    <string name="player_preset_actions">Действия с пресетом</string>
+    <string name="player_preset_error">Не удалось сохранить изменение пресета плеера.</string>
+    <string name="player_preset_import_error">Не удалось импортировать этот пресет VESSAM.</string>
+    <string name="player_preset_export_error">Не удалось экспортировать пресет плеера.</string>
 </resources>
